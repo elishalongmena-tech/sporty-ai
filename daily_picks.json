@@ -1,0 +1,123 @@
+{
+  "generated_at": "2026-12-29T22:49:18.573351",
+  "matches_analyzed": 170,
+  "bankroll_ngn": 10000,
+  "max_single_stake_ngn": 500,
+  "predictions": [
+    {
+      "match": "[E0] Coventry vs Brentford",
+      "xg": "0.71-2.45",
+      "lean": "2",
+      "lean_prob": 0.743,
+      "fair_odds": 1.35,
+      "safe_dc": "X2",
+      "safe_prob": 0.898,
+      "o25_prob": 0.599
+    },
+    {
+      "match": "[E0] Fulham vs Arsenal",
+      "xg": "0.57-1.87",
+      "lean": "2",
+      "lean_prob": 0.683,
+      "fair_odds": 1.46,
+      "safe_dc": "X2",
+      "safe_prob": 0.891,
+      "o25_prob": 0.438
+    },
+    {
+      "match": "[E0] Ipswich vs Chelsea",
+      "xg": "1.02-2.14",
+      "lean": "2",
+      "lean_prob": 0.623,
+      "fair_odds": 1.6,
+      "safe_dc": "X2",
+      "safe_prob": 0.823,
+      "o25_prob": 0.606
+    },
+    {
+      "match": "[E0] Aston Villa vs Liverpool",
+      "xg": "1.56-1.04",
+      "lean": "1",
+      "lean_prob": 0.492,
+      "fair_odds": 2.03,
+      "safe_dc": "1X",
+      "safe_prob": 0.746,
+      "o25_prob": 0.479
+    },
+    {
+      "match": "[E0] Newcastle vs Nott'm Forest",
+      "xg": "1.33-1.00",
+      "lean": "1",
+      "lean_prob": 0.442,
+      "fair_odds": 2.26,
+      "safe_dc": "1X",
+      "safe_prob": 0.719,
+      "o25_prob": 0.41
+    },
+    {
+      "match": "[E0] Crystal Palace vs Bournemouth",
+      "xg": "1.74-1.50",
+      "lean": "1",
+      "lean_prob": 0.433,
+      "fair_odds": 2.31,
+      "safe_dc": "12",
+      "safe_prob": 0.766,
+      "o25_prob": 0.626
+    },
+    {
+      "match": "[E0] Man United vs Sunderland",
+      "xg": "1.39-1.47",
+      "lean": "2",
+      "lean_prob": 0.392,
+      "fair_odds": 2.55,
+      "safe_dc": "12",
+      "safe_prob": 0.749,
+      "o25_prob": 0.542
+    }
+  ],
+  "value_picks": [
+    {
+      "match": "[E0] Fulham vs Arsenal",
+      "market": "2",
+      "odds": 1.68,
+      "fair_odds": 1.46,
+      "model_prob": 0.683,
+      "edge": 0.088,
+      "stake_ngn": 500
+    },
+    {
+      "match": "[E0] Fulham vs Arsenal",
+      "market": "X2",
+      "odds": 1.22,
+      "fair_odds": 1.12,
+      "model_prob": 0.891,
+      "edge": 0.072,
+      "stake_ngn": 500
+    },
+    {
+      "match": "[E0] Fulham vs Arsenal",
+      "market": "12",
+      "odds": 1.35,
+      "fair_odds": 1.27,
+      "model_prob": 0.789,
+      "edge": 0.048,
+      "stake_ngn": 464
+    }
+  ],
+  "suggested_acca": {
+    "legs": 1,
+    "verified_ev": true,
+    "combined_odds": 1.68,
+    "est_win_prob": 0.683,
+    "suggested_stake_ngn": 200,
+    "selections": [
+      {
+        "match": "[E0] Fulham vs Arsenal",
+        "market": "2",
+        "odds": 1.68,
+        "model_prob": 0.683,
+        "verified_ev": true
+      }
+    ]
+  }
+}
