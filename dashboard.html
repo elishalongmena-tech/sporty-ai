@@ -5,14 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Sporty AI — Double Chance</title>
   <style>
-    :root { --bg:#0c1117; --card:#151d27; --line:#263244; --text:#eef3f8; --muted:#95a5b8; --ok:#22c55e; --warn:#eab308; }
+    :root { --bg:#0c1117; --card:#151d27; --line:#263244; --text:#eef3f8; --muted:#95a5b8; --ok:#22c55e; }
     body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:16px; }
     .wrap { max-width:680px; margin:0 auto; }
     .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
     h1 { margin:0; font-size:1.25rem; }
     .sub { color:var(--muted); font-size:.85rem; margin-top:4px; }
     button { background:#1f2d3d; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 13px; font-weight:600; cursor:pointer; }
-    button.primary { background:#16a34a; border-color:#16a34a; color:#fff; }
     .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:12px; }
     .dc-badge { display:inline-block; padding:4px 9px; border-radius:999px; font-weight:700; font-size:.82rem; background:rgba(34,197,94,.16); color:#86efac; }
     .row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 0; border-top:1px solid var(--line); }
@@ -23,6 +22,9 @@
     .pill { font-size:.78rem; padding:3px 8px; border-radius:8px; background:#1e293b; color:#cbd5e1; }
     .pill.ev { background:rgba(34,197,94,.18); color:#86efac; }
     .slip-item { display:flex; justify-content:space-between; gap:8px; padding:6px 0; font-size:.9rem; }
+    .slip-summary { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:.92rem; }
+    .stake-row { display:flex; align-items:center; gap:8px; margin-top:8px; }
+    input[type="number"] { width:110px; padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:#0c1117; color:var(--text); }
     details summary { color:var(--muted); cursor:pointer; font-size:.85rem; margin-top:10px; }
   </style>
 </head>
@@ -52,11 +54,16 @@
     <div class="card" id="slipCard" style="display:none;">
       <strong>Your Custom DC Slip</strong>
       <div id="slipList" style="margin-top:6px;"></div>
+      <div class="stake-row">
+        <label for="slipStake" class="hint" style="margin:0;">Stake (₦):</label>
+        <input id="slipStake" type="number" min="50" step="50" value="200" />
+      </div>
+      <div id="slipSummary" class="slip-summary"></div>
     </div>
 
     <details>
       <summary>Raw model notes</summary>
-      <div class="card" id="rawInfo" class="hint"></div>
+      <div class="card" id="rawInfo" style="color:var(--muted);font-size:.84rem;"></div>
     </details>
   </div>
 
@@ -162,11 +169,28 @@
     function renderSlip() {
       const card = document.getElementById("slipCard");
       const list = document.getElementById("slipList");
+      const summary = document.getElementById("slipSummary");
       if (!slip.length) { card.style.display = "none"; return; }
       card.style.display = "block";
       list.innerHTML = slip.map(x =>
-        `<div class="slip-item"><span>${x.match} — <strong>${x.code}</strong></span><span>${x.odds ? `@ ${x.odds}` : "DC"}</span></div>`
+        `<div class="slip-item"><span>${x.match} — <strong>${x.code}</strong></span><span>${x.odds ? `@ ${x.odds}` : "No odds"}</span></div>`
       ).join("");
+
+      const pricedLegs = slip.filter(x => x.odds && x.odds > 0);
+      const stake = Math.max(0, Number(document.getElementById("slipStake").value || 0));
+      if (!pricedLegs.length) {
+        summary.innerHTML = `<span class="hint">Add a Double Chance pick that has odds in <code>daily_picks.json</code> to calculate total odds.</span>`;
+        return;
+      }
+      const totalOdds = pricedLegs.reduce((prod, x) => prod * x.odds, 1);
+      const potentialReturn = stake * totalOdds;
+      const missingNote = pricedLegs.length < slip.length
+        ? `<div class="hint">Only ${pricedLegs.length} of ${slip.length} legs have odds in JSON.</div>`
+        : "";
+      summary.innerHTML =
+        `<div><strong>Total Odds:</strong> ${totalOdds.toFixed(2)}x</div>` +
+        `<div><strong>Potential Return:</strong> ₦${potentialReturn.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>` +
+        missingNote;
     }
 
     async function loadJson() {
@@ -175,6 +199,7 @@
       render(data);
     }
 
+    document.getElementById("slipStake").addEventListener("input", renderSlip);
     document.getElementById("reloadBtn").addEventListener("click", loadJson);
     document.getElementById("clearSlipBtn").addEventListener("click", () => { slip = []; renderSlip(); });
     loadJson().catch(() => {
