@@ -17,14 +17,21 @@
     .row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 0; border-top:1px solid var(--line); }
     .row:first-of-type { border-top:0; }
     .match { font-weight:700; }
+    .ko { color:#93c5fd; font-size:.8rem; font-weight:600; margin-top:2px; }
+    .conf { color:#fde68a; font-size:.82rem; font-weight:600; margin-top:2px; }
     .hint { color:var(--muted); font-size:.84rem; margin-top:3px; }
     .right { text-align:right; white-space:nowrap; }
     .pill { font-size:.78rem; padding:3px 8px; border-radius:8px; background:#1e293b; color:#cbd5e1; }
     .pill.ev { background:rgba(34,197,94,.18); color:#86efac; }
-    .slip-item { display:flex; justify-content:space-between; gap:8px; padding:6px 0; font-size:.9rem; }
-    .slip-summary { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:.92rem; }
+    .slip-item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-top:1px solid var(--line); font-size:.9rem; }
+    .slip-item:first-child { border-top:0; }
+    .slip-controls { display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+    .slip-summary { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:.94rem; line-height:1.6; }
+    .win { color:#86efac; font-weight:700; }
     .stake-row { display:flex; align-items:center; gap:8px; margin-top:8px; }
-    input[type="number"] { width:110px; padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:#0c1117; color:var(--text); }
+    input[type="number"] { width:95px; padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:#0c1117; color:var(--text); }
+    input.mini { width:68px; padding:5px 7px; font-size:.84rem; }
+    .rm-btn { padding:5px 9px; font-size:.82rem; }
     details summary { color:var(--muted); cursor:pointer; font-size:.85rem; margin-top:10px; }
   </style>
 </head>
@@ -76,8 +83,23 @@
     let slip = [];
 
     function parseDc(text = "") {
-      const m = text.match(/\b(1X|X2|12)\b\s*\(?([0-9.]+)%?\)?/i);
+      const m = text.match(/\b(1X|X2|12)\b\s*\(?([0-9.]+)\%?\)?/i);
       return m ? { code: m[1].toUpperCase(), prob: parseFloat(m[2]) } : { code: "1X", prob: null };
+    }
+
+    function formatKickoff(raw) {
+      if (!raw) return "Kickoff: TBD";
+      const d = new Date(raw);
+      if (Number.isNaN(d.getTime())) return `Kickoff: ${String(raw)}`;
+      const fmt = new Intl.DateTimeFormat("en-NG", {
+        timeZone: "Africa/Lagos",
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+      return `Kickoff (WAT): ${fmt.format(d)}`;
     }
 
     function stakeLabel(stake, bankroll) {
@@ -112,40 +134,48 @@
         const val = bestValueByMatch.get(match);
         const code = val ? val.market.toUpperCase() : parsed.code;
         const prob = parsed.prob;
+        const kickoffRaw = p.kickoff || p.commence_time || p.start_time || p.time || (val && (val.kickoff || val.commence_time)) || "";
         return {
           match,
           league: p.league || "",
+          kickoff: formatKickoff(kickoffRaw),
           code,
           label: DC_LABELS[code] || code,
           prob,
           edge: val ? Number(val.edge || 0) : null,
-          odds: val ? Number(val.odds || 0) : null,
+          odds: val && Number(val.odds) > 0 ? Number(val.odds) : null,
           stake: val ? Number(val.stake || 0) : 0
         };
       });
 
       const listEl = document.getElementById("matchesList");
       listEl.innerHTML = "";
-      rows.forEach((r, idx) => {
+      rows.forEach((r) => {
         const div = document.createElement("div");
         div.className = "row";
         const edgePill = r.edge && r.edge > 0
           ? `<span class="pill ev">+${r.edge.toFixed(1)}% EV${r.odds ? ` @ ${r.odds}` : ""}</span>`
           : `<span class="pill">Model DC</span>`;
+        const confText = r.prob != null ? `Confidence: ${r.prob.toFixed(1)}%` : "Confidence: —";
         div.innerHTML = `
           <div>
             <div class="match">${r.match}</div>
-            <div class="hint"><strong>${r.label}</strong>${r.prob ? ` · ${r.prob}% model` : ""}</div>
-            <div class="hint">${stakeLabel(r.stake, bankroll)}</div>
+            <div class="ko">${r.kickoff}</div>
+            <div class="conf">${confText}</div>
+            <div class="hint"><strong>${r.label}</strong> · ${stakeLabel(r.stake, bankroll)}</div>
           </div>
           <div class="right">
             ${edgePill}<br/>
-            <button style="margin-top:7px;" data-idx="${idx}">Add</button>
+            <button style="margin-top:7px;">Add</button>
           </div>
         `;
         div.querySelector("button").addEventListener("click", () => {
           slip = slip.filter(x => x.match !== r.match);
-          slip.push(r);
+          slip.push({
+            ...r,
+            customOdds: r.odds ? String(r.odds) : "",
+            customProb: r.prob != null ? String(r.prob) : ""
+          });
           renderSlip();
         });
         listEl.appendChild(div);
@@ -157,9 +187,12 @@
         .slice(0, 3);
       const fallback = top.length ? top : [...rows].sort((a, b) => (b.prob || 0) - (a.prob || 0)).slice(0, 2);
       const totalStake = fallback.reduce((s, x) => s + (x.stake || 0), 0) || Math.min(200, Math.round(bankroll * 0.02));
+      const quickConf = fallback.length && fallback.every(x => x.prob != null)
+        ? (fallback.reduce((p, x) => p * (x.prob / 100), 1) * 100).toFixed(1) + "%"
+        : "—";
       document.getElementById("ticketBody").innerHTML = fallback.length
-        ? fallback.map(x => `• <strong>${x.match}</strong> → ${x.label}${x.odds ? ` @ ${x.odds}` : ""}`).join("<br/>") +
-          `<div style="margin-top:8px;color:#eef3f8;"><strong>Suggested ticket stake:</strong> ₦${Math.round(totalStake).toLocaleString()}</div>`
+        ? fallback.map(x => `• <strong>${x.match}</strong> (${x.kickoff}) → ${x.label}${x.prob != null ? ` (${x.prob.toFixed(1)}\%)` : ""}${x.odds ? ` @ ${x.odds}` : ""}`).join("<br/>") +
+          `<div style="margin-top:8px;color:#eef3f8;"><strong>Total Confidence:</strong> ${quickConf} · <strong>Suggested stake:</strong> ₦${Math.round(totalStake).toLocaleString()}</div>`
         : "No DC picks available.";
 
       document.getElementById("rawInfo").textContent =
@@ -169,28 +202,65 @@
     function renderSlip() {
       const card = document.getElementById("slipCard");
       const list = document.getElementById("slipList");
-      const summary = document.getElementById("slipSummary");
       if (!slip.length) { card.style.display = "none"; return; }
       card.style.display = "block";
-      list.innerHTML = slip.map(x =>
-        `<div class="slip-item"><span>${x.match} — <strong>${x.code}</strong></span><span>${x.odds ? `@ ${x.odds}` : "No odds"}</span></div>`
-      ).join("");
 
-      const pricedLegs = slip.filter(x => x.odds && x.odds > 0);
+      list.innerHTML = "";
+      slip.forEach((x, i) => {
+        const item = document.createElement("div");
+        item.className = "slip-item";
+        item.innerHTML = `
+          <div>
+            <div><strong>${x.match}</strong> — <strong>${x.code}</strong></div>
+            <div class="hint">${x.kickoff}</div>
+          </div>
+          <div class="slip-controls">
+            <span class="hint" style="margin:0;">@</span>
+            <input class="mini odd-input" type="number" step="0.01" min="1.01" placeholder="Odds" value="${x.customOdds || ""}" />
+            <span class="hint" style="margin:0;">%</span>
+            <input class="mini prob-input" type="number" step="0.1" min="1" max="99.9" placeholder="Conf" value="${x.customProb || ""}" />
+            <button class="rm-btn" aria-label="Remove leg">×</button>
+          </div>
+        `;
+        const oddInput = item.querySelector(".odd-input");
+        const probInput = item.querySelector(".prob-input");
+        oddInput.addEventListener("input", () => { slip[i].customOdds = oddInput.value; updateSlipSummary(); });
+        probInput.addEventListener("input", () => { slip[i].customProb = probInput.value; updateSlipSummary(); });
+        item.querySelector("button").addEventListener("click", () => { slip.splice(i, 1); renderSlip(); });
+        list.appendChild(item);
+      });
+      updateSlipSummary();
+    }
+   function updateSlipSummary() {
+      const summary = document.getElementById("slipSummary");
       const stake = Math.max(0, Number(document.getElementById("slipStake").value || 0));
-      if (!pricedLegs.length) {
-        summary.innerHTML = `<span class="hint">Add a Double Chance pick that has odds in <code>daily_picks.json</code> to calculate total odds.</span>`;
+      const validOdds = slip.map(x => Number(x.customOdds)).filter(n => Number.isFinite(n) && n > 1);
+      const validProbs = slip.map(x => Number(x.customProb)).filter(n => Number.isFinite(n) && n > 0 && n < 100);
+
+      const totalConf = validProbs.length
+        ? (validProbs.reduce((p, n) => p * (n / 100), 1) * 100).toFixed(1) + "%"
+        : "—";
+
+      if (!validOdds.length) {
+        summary.innerHTML =
+          `<div><strong>Total Confidence:</strong> ${totalConf}</div>` +
+          `<div class="hint">Enter odds on at least one leg to see Total Odds and Potential Win.</div>`;
         return;
       }
-      const totalOdds = pricedLegs.reduce((prod, x) => prod * x.odds, 1);
-      const potentialReturn = stake * totalOdds;
-      const missingNote = pricedLegs.length < slip.length
-        ? `<div class="hint">Only ${pricedLegs.length} of ${slip.length} legs have odds in JSON.</div>`
-        : "";
+
+      const totalOdds = validOdds.reduce((prod, n) => prod * n, 1);
+      const potentialWin = stake * totalOdds;
+      const profit = potentialWin - stake;
+      const missingOdds = slip.length - validOdds.length;
+      const missingConf = slip.length - validProbs.length;
+
       summary.innerHTML =
+        `<div><strong>Total Confidence:</strong> ${totalConf}</div>` +
         `<div><strong>Total Odds:</strong> ${totalOdds.toFixed(2)}x</div>` +
-        `<div><strong>Potential Return:</strong> ₦${potentialReturn.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>` +
-        missingNote;
+        `<div><strong>Potential Win:</strong> <span class="win">₦${potentialWin.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span></div>` +
+        `<div class="hint">Est. Profit: ₦${profit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>` +
+        (missingOdds ? `<div class="hint">${missingOdds} leg(s) missing odds excluded from total.</div>` : "") +
+        (missingConf ? `<div class="hint">${missingConf} leg(s) missing confidence excluded from combined %.</div>` : "");
     }
 
     async function loadJson() {
@@ -199,7 +269,7 @@
       render(data);
     }
 
-    document.getElementById("slipStake").addEventListener("input", renderSlip);
+    document.getElementById("slipStake").addEventListener("input", updateSlipSummary);
     document.getElementById("reloadBtn").addEventListener("click", loadJson);
     document.getElementById("clearSlipBtn").addEventListener("click", () => { slip = []; renderSlip(); });
     loadJson().catch(() => {
@@ -208,3 +278,4 @@
   </script>
 </body>
 </html>
+    
