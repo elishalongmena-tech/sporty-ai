@@ -1,219 +1,185 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sporty AI — Value & Acca Board</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sporty AI — Double Chance</title>
   <style>
-    :root {
-      --bg: #0e1116;
-      --card: #161b22;
-      --border: #262e3a;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #2ea043;
-      --warn: #d29922;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; padding: 16px;
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg); color: var(--text);
-    }
-    h1 { font-size: 1.25rem; margin: 0 0 4px; }
-    .meta { color: var(--muted); font-size: 0.85rem; margin-bottom: 16px; }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 12px; padding: 14px; margin-bottom: 14px;
-    }
-    .row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .pill {
-      display: inline-block; padding: 2px 8px; border-radius: 999px;
-      font-size: 0.78rem; font-weight: 600;
-      background: rgba(46,160,67,0.18); color: #56d364;
-    }
-    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
-    label { font-size: 0.78rem; color: var(--muted); display: block; margin-bottom: 2px; }
-    input, select, button {
-      width: 100%; padding: 9px 10px; border-radius: 8px;
-      border: 1px solid var(--border); background: #0d1117; color: var(--text);
-      font-size: 0.92rem;
-    }
-    button {
-      background: var(--accent); border: none; font-weight: 600; cursor: pointer;
-    }
-    button.secondary { background: #21262d; border: 1px solid var(--border); }
-    .pick-item {
-      border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px;
-    }
-    .pick-item:first-child { border-top: none; padding-top: 0; margin-top: 0; }
-    .small { font-size: 0.82rem; color: var(--muted); }
-    .acca-box { font-size: 0.95rem; line-height: 1.5; }
+    :root { --bg:#0c1117; --card:#151d27; --line:#263244; --text:#eef3f8; --muted:#95a5b8; --ok:#22c55e; --warn:#eab308; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:16px; }
+    .wrap { max-width:680px; margin:0 auto; }
+    .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+    h1 { margin:0; font-size:1.25rem; }
+    .sub { color:var(--muted); font-size:.85rem; margin-top:4px; }
+    button { background:#1f2d3d; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 13px; font-weight:600; cursor:pointer; }
+    button.primary { background:#16a34a; border-color:#16a34a; color:#fff; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:12px; }
+    .dc-badge { display:inline-block; padding:4px 9px; border-radius:999px; font-weight:700; font-size:.82rem; background:rgba(34,197,94,.16); color:#86efac; }
+    .row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 0; border-top:1px solid var(--line); }
+    .row:first-of-type { border-top:0; }
+    .match { font-weight:700; }
+    .hint { color:var(--muted); font-size:.84rem; margin-top:3px; }
+    .right { text-align:right; white-space:nowrap; }
+    .pill { font-size:.78rem; padding:3px 8px; border-radius:8px; background:#1e293b; color:#cbd5e1; }
+    .pill.ev { background:rgba(34,197,94,.18); color:#86efac; }
+    .slip-item { display:flex; justify-content:space-between; gap:8px; padding:6px 0; font-size:.9rem; }
+    details summary { color:var(--muted); cursor:pointer; font-size:.85rem; margin-top:10px; }
   </style>
 </head>
 <body>
-  <h1>Sporty AI Scanner</h1>
-  <div class="meta" id="meta">Loading daily_picks.json...</div>
-
-  <div class="card">
-    <div class="row">
-      <strong>Suggested Accumulator</strong>
-      <span class="pill" id="acca-badge">0 Legs</span>
-    </div>
-    <div class="acca-box" id="acca-summary" style="margin-top:8px;">No picks loaded yet.</div>
-  </div>
-
-  <div class="card">
-    <strong>Quick SportyBet Edge Calculator</strong>
-    <div class="grid">
+  <div class="wrap">
+    <div class="top">
       <div>
-        <label>Match</label>
-        <input id="m-name" placeholder="Fulham vs Arsenal" />
+        <h1>Double Chance Picks</h1>
+        <div class="sub" id="meta">Loading daily_picks.json...</div>
       </div>
-      <div>
-        <label>Market</label>
-        <select id="m-mkt">
-          <option value="2">2 (Away)</option>
-          <option value="X2">X2 (DC)</option>
-          <option value="1">1 (Home)</option>
-          <option value="1X">1X (DC)</option>
-          <option value="12">12 (DC)</option>
-          <option value="Over 2.5">Over 2.5</option>
-        </select>
-      </div>
-      <div>
-        <label>Model Prob (%)</label>
-        <input id="m-prob" type="number" step="0.1" value="62.9" />
-      </div>
-      <div>
-        <label>SportyBet Odds</label>
-        <input id="m-odds" type="number" step="0.01" value="1.68" />
-      </div>
+      <button id="reloadBtn">Reload JSON</button>
     </div>
-    <div class="grid" style="grid-template-columns:repeat(3,1fr);margin-top:10px;">
-      <button onclick="calcEdge()">Check Edge & Stake</button>
-      <button onclick="addCalcToAcca()">Add to Acca</button>
-      <button class="secondary" onclick="loadJson()">Reload JSON</button>
+
+    <div class="card" id="ticketCard">
+      <div class="dc-badge">Quick DC Ticket</div>
+      <div id="ticketBody" class="hint" style="margin-top:8px;">Waiting for data...</div>
     </div>
-    <div class="small" id="calc-out" style="margin-top:10px;"></div>
-  </div>
 
-  
-  <div class="card">
-    <div class="row">
-      <strong>Custom Acca Builder</strong>
-      <button class="secondary" style="width:auto;padding:4px 10px;" onclick="clearAcca()">Clear</button>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>All Matches (1 Double Chance Each)</strong>
+        <button id="clearSlipBtn" style="padding:6px 10px;font-size:.82rem;">Clear Slip</button>
+      </div>
+      <div id="matchesList" style="margin-top:6px;"></div>
     </div>
-    <div id="custom-acca" class="small" style="margin-top:8px;">No custom legs added yet.</div>
-  </div>
 
-  
-  <div class="card">
-    <strong>Model Predictions & Suggestions</strong>
-    <div id="preds-list" class="small" style="margin-top:8px;">Waiting for predictions...</div>
-  </div>
+    <div class="card" id="slipCard" style="display:none;">
+      <strong>Your Custom DC Slip</strong>
+      <div id="slipList" style="margin-top:6px;"></div>
+    </div>
 
-  <div class="card">
-    <strong>Value Picks</strong>
-    <div id="picks-list" class="small" style="margin-top:8px;">Waiting for data...</div>
+    <details>
+      <summary>Raw model notes</summary>
+      <div class="card" id="rawInfo" class="hint"></div>
+    </details>
   </div>
 
   <script>
-    let currentBankroll = 10000;
+    const DC_LABELS = {
+      "1X": "Home or Draw (1X)",
+      "X2": "Draw or Away (X2)",
+      "12": "Home or Away (12)"
+    };
+    let slip = [];
+
+    function parseDc(text = "") {
+      const m = text.match(/\b(1X|X2|12)\b\s*\(?([0-9.]+)%?\)?/i);
+      return m ? { code: m[1].toUpperCase(), prob: parseFloat(m[2]) } : { code: "1X", prob: null };
+    }
+
+    function stakeLabel(stake, bankroll) {
+      const n = Number(stake || 0);
+      if (!n) return "Watch only";
+      const pct = bankroll ? (n / bankroll) * 100 : 0;
+      const tier = pct >= 4 ? "Medium" : "Small";
+      return `${tier} · ₦${Math.round(n).toLocaleString()}`;
+    }
+
+    function render(data) {
+      const bankroll = Number(data.bankroll || 10000);
+      const updated = (data.updated_at || data.generated_at || "").replace("T", " ").slice(0, 19);
+      document.getElementById("meta").textContent = `Bankroll ₦${bankroll.toLocaleString()} · Updated ${updated || "latest"}`;
+
+      const preds = Array.isArray(data.predictions) ? data.predictions : [];
+      const values = Array.isArray(data.value_picks) ? data.value_picks : [];
+
+      const bestValueByMatch = new Map();
+      for (const v of values) {
+        const key = (v.match || "").trim();
+        const mkt = (v.market || "").toUpperCase();
+        if (!["1X", "X2", "12"].includes(mkt)) continue;
+        const prev = bestValueByMatch.get(key);
+        if (!prev || (v.edge || 0) > (prev.edge || 0)) bestValueByMatch.set(key, v);
+      }
+
+      const rows = preds.map(p => {
+        const match = (p.match || "").trim();
+        const dcText = p.safe_dc || p.dc || "";
+        const parsed = parseDc(dcText);
+        const val = bestValueByMatch.get(match);
+        const code = val ? val.market.toUpperCase() : parsed.code;
+        const prob = parsed.prob;
+        return {
+          match,
+          league: p.league || "",
+          code,
+          label: DC_LABELS[code] || code,
+          prob,
+          edge: val ? Number(val.edge || 0) : null,
+          odds: val ? Number(val.odds || 0) : null,
+          stake: val ? Number(val.stake || 0) : 0
+        };
+      });
+
+      const listEl = document.getElementById("matchesList");
+      listEl.innerHTML = "";
+      rows.forEach((r, idx) => {
+        const div = document.createElement("div");
+        div.className = "row";
+        const edgePill = r.edge && r.edge > 0
+          ? `<span class="pill ev">+${r.edge.toFixed(1)}% EV${r.odds ? ` @ ${r.odds}` : ""}</span>`
+          : `<span class="pill">Model DC</span>`;
+        div.innerHTML = `
+          <div>
+            <div class="match">${r.match}</div>
+            <div class="hint"><strong>${r.label}</strong>${r.prob ? ` · ${r.prob}% model` : ""}</div>
+            <div class="hint">${stakeLabel(r.stake, bankroll)}</div>
+          </div>
+          <div class="right">
+            ${edgePill}<br/>
+            <button style="margin-top:7px;" data-idx="${idx}">Add</button>
+          </div>
+        `;
+        div.querySelector("button").addEventListener("click", () => {
+          slip = slip.filter(x => x.match !== r.match);
+          slip.push(r);
+          renderSlip();
+        });
+        listEl.appendChild(div);
+      });
+
+      const top = [...rows]
+        .filter(r => r.edge && r.edge > 0)
+        .sort((a, b) => (b.edge || 0) - (a.edge || 0))
+        .slice(0, 3);
+      const fallback = top.length ? top : [...rows].sort((a, b) => (b.prob || 0) - (a.prob || 0)).slice(0, 2);
+      const totalStake = fallback.reduce((s, x) => s + (x.stake || 0), 0) || Math.min(200, Math.round(bankroll * 0.02));
+      document.getElementById("ticketBody").innerHTML = fallback.length
+        ? fallback.map(x => `• <strong>${x.match}</strong> → ${x.label}${x.odds ? ` @ ${x.odds}` : ""}`).join("<br/>") +
+          `<div style="margin-top:8px;color:#eef3f8;"><strong>Suggested ticket stake:</strong> ₦${Math.round(totalStake).toLocaleString()}</div>`
+        : "No DC picks available.";
+
+      document.getElementById("rawInfo").textContent =
+        `Matches loaded: ${rows.length} · DC value legs: ${bestValueByMatch.size}`;
+    }
+
+    function renderSlip() {
+      const card = document.getElementById("slipCard");
+      const list = document.getElementById("slipList");
+      if (!slip.length) { card.style.display = "none"; return; }
+      card.style.display = "block";
+      list.innerHTML = slip.map(x =>
+        `<div class="slip-item"><span>${x.match} — <strong>${x.code}</strong></span><span>${x.odds ? `@ ${x.odds}` : "DC"}</span></div>`
+      ).join("");
+    }
 
     async function loadJson() {
-      try {
-        const res = await fetch('./daily_picks.json?t=' + Date.now());
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        currentBankroll = data.bankroll_ngn || 10000;
-        document.getElementById('meta').textContent =
-          `Bankroll: ₦${currentBankroll.toLocaleString()} · Updated: ${data.generated_at || 'n/a'}`;
-
-        const acca = data.suggested_acca || {};
-        const legs = acca.legs || 0;
-        const tag = acca.verified_ev ? 'EV Verified' : 'Model Lean Only';
-        document.getElementById('acca-badge').textContent = `${legs} Leg${legs === 1 ? '' : 's'} · ${tag}`;
-        document.getElementById('acca-summary').innerHTML = legs
-          ? `Combined: <strong>${acca.combined_odds}x</strong> · Est. Prob: <strong>${((acca.est_win_prob || 0) * 100).toFixed(1)}%</strong> · Suggested Stake: <strong>₦${acca.suggested_stake_ngn || 0}</strong>`
-          : 'No picks cleared MIN_EDGE on the last scan.';
-
-        const preds = data.predictions || [];
-        const pList = document.getElementById('preds-list');
-        if (pList) {
-          pList.innerHTML = preds.length ? preds.map(pr => `
-            <div class="pick-item">
-              <div class="row">
-                <strong>${pr.match}</strong>
-                <span class="pill">Lean ${pr.lean} (${(pr.lean_prob*100).toFixed(1)}%)</span>
-              </div>
-              <div class="small">xG ${pr.xg} · Fair ${pr.fair_odds} · Safe DC ${pr.safe_dc} (${(pr.safe_prob*100).toFixed(1)}%) · O2.5 ${(pr.o25_prob*100).toFixed(1)}%</div>
-            </div>
-          `).join('') : 'No fixtures matched CSV teams.';
-        }
-
-        const picks = data.value_picks || [];
-        const list = document.getElementById('picks-list');
-        if (!picks.length) {
-          list.textContent = 'No +EV picks in daily_picks.json yet.';
-          return;
-        }
-        list.innerHTML = picks.map(p => `
-          <div class="pick-item">
-            <div class="row">
-              <strong>${p.match}</strong>
-              <span class="pill">+${(p.edge * 100).toFixed(1)}% Edge</span>
-            </div>
-            <div class="small">Market: ${p.market} @ ${p.odds} · Stake: ₦${p.stake_ngn}</div>
-          </div>
-        `).join('');
-      } catch (err) {
-        document.getElementById('meta').textContent =
-          'Could not fetch daily_picks.json (serve via python -m http.server 8080).';
-      }
+      const res = await fetch(`./daily_picks.json?t=${Date.now()}`, { cache: "no-store" });
+      const data = await res.json();
+      render(data);
     }
 
-    
-    let customLegs = [];
-    function addCalcToAcca() {
-      const match = document.getElementById('m-name').value.trim() || 'Match';
-      const mkt = document.getElementById('m-mkt').value;
-      const p = parseFloat(document.getElementById('m-prob').value) / 100;
-      const odds = parseFloat(document.getElementById('m-odds').value);
-      if (!(p > 0 && p < 1 && odds > 1)) return;
-      customLegs.push({ match, mkt, p, odds });
-      renderAcca();
-    }
-    function clearAcca() { customLegs = []; renderAcca(); }
-    function renderAcca() {
-      const el = document.getElementById('custom-acca');
-      if (!customLegs.length) { el.textContent = 'No custom legs added yet.'; return; }
-      const combOdds = customLegs.reduce((a, x) => a * x.odds, 1);
-      const combProb = customLegs.reduce((a, x) => a * x.p, 1);
-      const edge = combProb - (1 / combOdds);
-      el.innerHTML = customLegs.map(x => `<div>• ${x.match} (${x.mkt}) @ ${x.odds}</div>`).join('') +
-        `<div style="margin-top:6px;">Combined: <strong>${combOdds.toFixed(2)}x</strong> · Est. Prob: <strong>${(combProb*100).toFixed(1)}%</strong> · Edge: <strong>${(edge*100).toFixed(1)}%</strong></div>`;
-    }
-
-    function calcEdge() {
-      const p = parseFloat(document.getElementById('m-prob').value) / 100;
-      const odds = parseFloat(document.getElementById('m-odds').value);
-      const match = document.getElementById('m-name').value || 'Match';
-      const mkt = document.getElementById('m-mkt').value;
-      if (!(p > 0 && p < 1 && odds > 1)) return;
-
-      const fair = 1 / p;
-      const edge = p - (1 / odds);
-      const b = odds - 1;
-      const kelly = Math.max(0, ((b * p) - (1 - p)) / b);
-      const stake = Math.round(currentBankroll * kelly * 0.25);
-
-      document.getElementById('calc-out').innerHTML =
-        `<strong>${match} (${mkt})</strong>: Fair Odds <strong>${fair.toFixed(2)}</strong> · ` +
-        `Edge <strong>${(edge * 100).toFixed(1)}%</strong> · Quarter-Kelly Stake <strong>₦${stake}</strong>`;
-    }
-
-    loadJson();
+    document.getElementById("reloadBtn").addEventListener("click", loadJson);
+    document.getElementById("clearSlipBtn").addEventListener("click", () => { slip = []; renderSlip(); });
+    loadJson().catch(() => {
+      document.getElementById("meta").textContent = "Could not load daily_picks.json";
+    });
   </script>
 </body>
 </html>
