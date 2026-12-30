@@ -240,7 +240,7 @@
         };
       });
 
-      const recStake = Number(serverStake(ticket) ?? 200);
+      const recStake = ticket && ticket.suggested_stake_ngn != null ? Number(ticket.suggested_stake_ngn) : 200;
       recommendedStake = recStake > 0 ? recStake : 200;
       document.getElementById("stakeInput").value = String(recommendedStake);
       document.getElementById("recStakeHint").textContent = `Rec: ₦${Math.round(recommendedStake).toLocaleString()}`;
@@ -249,10 +249,6 @@
       renderFilters();
       renderMatches();
       renderSlip();
-    }
-
-    function serverStake(ticket) {
-      return ticket && ticket.suggested_stake_ngn != null ? Number(ticket.suggested_stake_ngn) : 200;
     }
 
     function renderSlip() {
@@ -321,12 +317,13 @@
         (anyAssumed ? `<div class="hint">Includes assumed model odds—edit any leg box to match SportyBet.</div>` : "");
     }
 
-        async function loadJson() {
+    async function loadJson() {
       const res = await fetch(`./daily_picks.json?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       render(await res.json());
     }
 
+    document.getElementById("stakeInput").addEventListener("input", updateSlipSummary);
     document.getElementById("reloadBtn").addEventListener("click", async () => {
       const meta = document.getElementById("meta");
       meta.textContent = "Reloading daily_picks.json...";
@@ -336,7 +333,18 @@
         meta.textContent = `Reload failed: ${err.message || err}`;
       }
     });
-    
+    document.getElementById("resetRecBtn").addEventListener("click", () => {
+      document.getElementById("stakeInput").value = String(recommendedStake);
+      slip = recommendedLegs.map(x => ({ ...x }));
+      renderSlip();
+    });
+    document.getElementById("clearSlipBtn").addEventListener("click", () => {
+      slip = [];
+      renderSlip();
+    });
+    loadJson().catch(err => {
+      document.getElementById("meta").textContent = `Could not load daily_picks.json (${err.message || err})`;
+    });
   </script>
 </body>
 </html>
