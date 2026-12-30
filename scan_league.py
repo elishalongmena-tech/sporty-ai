@@ -4,7 +4,10 @@ import math
 import os
 import urllib.request
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import numpy as np
+
+WAT = ZoneInfo("Africa/Lagos")
 
 BANKROLL_NGN = 10000
 MIN_EDGE = 0.03
@@ -21,16 +24,39 @@ LEAGUES = {
     "D1": "https://www.football-data.co.uk/mmz4281/2627/D1.csv",
 }
 
-# Tuple format: (league_code, home_team, away_team, odds_map[, kickoff_iso])
+# Tuple format: (league_code, home_team, away_team, real_odds_map, kickoff_wat_iso)
 FIXTURES = [
-    ("E0", "Fulham", "Arsenal", {"2": 1.68, "X2": 1.22, "12": 1.35}),
-    ("E0", "Ipswich", "Chelsea", {}),
-    ("E0", "Coventry", "Brentford", {}),
-    ("E0", "Newcastle", "Nott'm Forest", {}),
-    ("E0", "Crystal Palace", "Bournemouth", {}),
-    ("E0", "Man United", "Sunderland", {}),
-    ("E0", "Aston Villa", "Liverpool", {}),
+    ("E0", "Fulham", "Arsenal", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Crystal Palace", "Bournemouth", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Coventry", "Brentford", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Man United", "Sunderland", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Newcastle", "Nott'm Forest", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Aston Villa", "Liverpool", {}, "2026-12-30T21:15:00+01:00"),
+    ("E0", "Ipswich", "Chelsea", {}, "2026-12-30T21:15:00+01:00"),
 ]
+
+
+def load_odds_override(path="odds_override.json"):
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:
+        print(f"Skip {path}: {e}")
+        return {}
+
+
+def to_wat_iso(raw):
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=WAT)
+        return dt.astimezone(WAT).isoformat()
+    except ValueError:
+        return str(raw)
 
 
 def download_csvs(codes):
@@ -125,15 +151,22 @@ def probs_from_xg(hx, ax, max_goals=6):
 def pick_suggestion(probs):
     main_mkt = max(("1", "X", "2"), key=lambda k: probs[k])
     dc_mkt = max(("1X", "12", "X2"), key=lambda k: probs[k])
-    # Recommended market: prefer DC when draw risk is elevated, otherwise best supported market
     best_mkt = dc_mkt if (probs["X"] >= 0.27 or probs[dc_mkt] >= probs[main_mkt] + 0.12) else main_mkt
     return main_mkt, dc_mkt, best_mkt
+
+
+def fair_odds_from_prob(p):
+    if not p or p <= 0.01:
+        return 1.1
+    # Slight bookmaker-style margin haircut so assumed odds stay realistic
+    return round(max(1.05, (1.0 / p) * 0.94), 2)
 
 
 def main():
     codes = sorted({x[0] for x in FIXTURES} | {"E0"})
     download_csvs(codes)
     models = {c: load_league_strengths(c) for c in codes}
+    overrides = load_odds_override()
 
     predictions = []
     value_picks = []
@@ -143,6 +176,12 @@ def main():
         code, ht, at = item[0], item[1], item[2]
         odds_map = item[3] if len(item) > 3 and isinstance(item[3], dict) else {}
         kickoff = item[4] if len(item) > 4 else None
+
+        match_label = f"[{code}] {ht} vs {at}"
+        ov = overrides.get(match_label, {})
+        if isinstance(ov.get("odds"), dict) and ov["odds"]:
+            odds_map = ov["odds"]
+        kickoff = to_wat_iso(ov.get("kickoff") or kickoff)
 
         m = models.get(code)
         if not m or ht not in m["teams"] or at not in m["teams"]:
@@ -154,22 +193,20 @@ def main():
         ax = m["teams"][at]["aa"] * m["teams"][ht]["hd"] * m["aa"]
         probs = probs_from_xg(hx, ax)
         main_mkt, dc_mkt, best_mkt = pick_suggestion(probs)
-        main_prob = probs[main_mkt]
-        dc_prob = probs[dc_mkt]
         best_prob = probs[best_mkt]
-        match_label = f"[{code}] {ht} vs {at}"
+        assumed_odds = fair_odds_from_prob(best_prob)
 
         predictions.append({
             "match": match_label,
             "kickoff": kickoff,
             "xg": f"{hx:.2f}-{ax:.2f}",
             "lean": main_mkt,
-            "lean_prob": round(main_prob, 3),
-            "fair_odds": round(1.0 / main_prob, 2) if main_prob > 0 else 99.0,
+            "lean_prob": round(probs[main_mkt], 3),
             "safe_dc": dc_mkt,
-            "safe_prob": round(dc_prob, 3),
+            "safe_prob": round(probs[dc_mkt], 3),
             "recommended_market": best_mkt,
             "recommended_prob": round(best_prob, 3),
+            "fair_odds": assumed_odds,
             "o25_prob": round(probs["Over 2.5"], 3),
         })
 
@@ -195,7 +232,7 @@ def main():
                     "kickoff": kickoff,
                     "market": mkt_norm,
                     "odds": odds_val,
-                    "fair_odds": round(1.0 / p, 2) if p > 0 else 99.0,
+                    "assumed_odds": False,
                     "model_prob": round(p, 3),
                     "edge": round(edge, 3),
                     "stake_ngn": stake,
@@ -215,6 +252,7 @@ def main():
                 "kickoff": p.get("kickoff"),
                 "market": p["market"],
                 "odds": p["odds"],
+                "assumed_odds": False,
                 "model_prob": p["model_prob"],
                 "verified_ev": True,
             })
@@ -231,21 +269,21 @@ def main():
                     "kickoff": pred.get("kickoff"),
                     "market": pred["recommended_market"],
                     "odds": pred["fair_odds"],
+                    "assumed_odds": True,
                     "model_prob": pred["recommended_prob"],
                     "verified_ev": False,
                 })
             if len(acca_source) == 3:
                 break
 
-    priced_legs = [x for x in acca_source if x.get("odds") and float(x["odds"]) > 1.0]
-    combined_odds = float(np.prod([float(x["odds"]) for x in priced_legs])) if priced_legs else 0.0
+    combined_odds = float(np.prod([float(x["odds"]) for x in acca_source])) if acca_source else 0.0
     combined_prob = float(np.prod([float(x["model_prob"]) for x in acca_source])) if acca_source else 0.0
     acca_verified = bool(acca_source) and all(x["verified_ev"] for x in acca_source)
     acca_stake = min(MAX_ACCA_STAKE_NGN, round(BANKROLL_NGN * 0.02)) if acca_source else 0
     potential_win_ngn = round(acca_stake * combined_odds) if combined_odds > 0 else 0
 
     payload = {
-        "generated_at": datetime.now().isoformat(),
+        "generated_at": datetime.now(WAT).isoformat(),
         "matches_analyzed": total_matches,
         "bankroll_ngn": BANKROLL_NGN,
         "max_single_stake_ngn": MAX_SINGLE_STAKE_NGN,
@@ -254,7 +292,7 @@ def main():
         "suggested_acca": {
             "legs": len(acca_source),
             "verified_ev": acca_verified,
-            "combined_odds": round(combined_odds, 2),
+            "combined_odds": round(combined_odds, 2) if acca_source else 0.0,
             "est_win_prob": round(combined_prob, 3),
             "suggested_stake_ngn": acca_stake,
             "potential_win_ngn": potential_win_ngn,
