@@ -10,7 +10,8 @@ import numpy as np
 
 WAT = ZoneInfo("Africa/Lagos")
 
-# Set to None for all dates, "TODAY" for current WAT date, or "YYYY-MM-DD"
+# None = include ALL dates in FIXTURES (never locked to today only)
+# Optional CLI override: python scan_league.py --date 2027-01-02
 DATE_FILTER = None
 
 BANKROLL_NGN = 10000
@@ -30,13 +31,6 @@ LEAGUES = {
 
 # Tuple format: (league_code, home_team, away_team, real_odds_map, kickoff_wat_iso)
 FIXTURES = [
-    ("E0", "Fulham", "Arsenal", {}, "2026-12-30T20:30:00+01:00"),
-    ("E0", "Crystal Palace", "Bournemouth", {}, "2026-12-30T20:30:00+01:00"),
-    ("E0", "Coventry", "Brentford", {}, "2026-12-30T20:30:00+01:00"),
-    ("E0", "Man United", "Sunderland", {}, "2026-12-30T20:30:00+01:00"),
-    ("E0", "Newcastle", "Nott'm Forest", {}, "2026-12-30T20:30:00+01:00"),
-    ("E0", "Aston Villa", "Liverpool", {}, "2026-12-30T21:15:00+01:00"),
-    ("E0", "Ipswich", "Chelsea", {}, "2026-12-30T21:15:00+01:00"),
     ("E0", "Leeds", "Everton", {}, "2027-01-01T21:00:00+01:00"),
     ("E0", "Brighton", "Man United", {}, "2027-01-02T13:30:00+01:00"),
     ("E0", "Sunderland", "Hull", {}, "2027-01-02T16:00:00+01:00"),
@@ -55,7 +49,7 @@ def parse_args():
     parser.add_argument(
         "--date",
         default=None,
-        help="Filter by WAT date: ALL, TODAY, or YYYY-MM-DD (overrides DATE_FILTER).",
+        help="Optional WAT date filter: ALL, TODAY, or YYYY-MM-DD (defaults to DATE_FILTER).",
     )
     return parser.parse_args()
 
@@ -373,3 +367,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
