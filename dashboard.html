@@ -66,6 +66,7 @@
     </div>
 
     <div class="filters" id="leagueFilters"></div>
+    <div class="filters" id="dateFilters"></div>
 
     <div class="card">
       <strong id="matchesTitle">Matches (AI Recommended Market)</strong>
@@ -92,6 +93,7 @@
 
     let allRows = [];
     let selectedLeague = "ALL";
+    let selectedDate = "ALL";
     let recommendedLegs = [];
     let slip = [];
     let recommendedStake = 200;
@@ -106,6 +108,27 @@
     function extractLeague(matchStr = "") {
       const m = matchStr.match(/^\[([A-Z0-9]+)\]/i);
       return m ? m[1].toUpperCase() : "E0";
+    }
+
+    function toWatDateKey(raw) {
+      if (!raw) return "TBD";
+      const d = new Date(raw);
+      if (Number.isNaN(d.getTime())) return String(raw).slice(0, 10) || "TBD";
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Lagos",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(d);
+    }
+
+    function todayWatKey() {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Lagos",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(new Date());
     }
 
     function formatKickoff(raw) {
@@ -123,6 +146,35 @@
       return `Kickoff (WAT): ${fmt.format(d)}`;
     }
 
+    function formatDateChipLabel(key) {
+      if (key === "ALL") return `All Dates (${allRows.length})`;
+      if (key === "TODAY") {
+        const count = allRows.filter(r => r.dateKey === todayWatKey()).length;
+        return `Today WAT (${count})`;
+      }
+      if (key === "TBD") {
+        const count = allRows.filter(r => r.dateKey === "TBD").length;
+        return `TBD (${count})`;
+      }
+      const count = allRows.filter(r => r.dateKey === key).length;
+      const d = new Date(`${key}T12:00:00+01:00`);
+      const label = Number.isNaN(d.getTime())
+        ? key
+        : new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short" }).format(d);
+      return `${label} (${count})`;
+    }
+
+    function getFilteredRows() {
+      const today = todayWatKey();
+      return allRows.filter(r => {
+        const leagueOk = selectedLeague === "ALL" || r.league === selectedLeague;
+        const dateOk =
+          selectedDate === "ALL" ||
+          (selectedDate === "TODAY" ? r.dateKey === today : r.dateKey === selectedDate);
+        return leagueOk && dateOk;
+      });
+    }
+
     function renderFilters() {
       const filterEl = document.getElementById("leagueFilters");
       filterEl.innerHTML = "";
@@ -138,16 +190,33 @@
         });
         filterEl.appendChild(btn);
       });
+
+      const dateEl = document.getElementById("dateFilters");
+      dateEl.innerHTML = "";
+      const uniqueDates = Array.from(new Set(allRows.map(r => r.dateKey))).sort();
+      const dateOptions = ["ALL", "TODAY", ...uniqueDates];
+
+      dateOptions.forEach(key => {
+        const btn = document.createElement("button");
+        btn.className = `chip${selectedDate === key ? " active" : ""}`;
+        btn.textContent = formatDateChipLabel(key);
+        btn.addEventListener("click", () => {
+          selectedDate = key;
+          renderFilters();
+          renderMatches();
+        });
+        dateEl.appendChild(btn);
+      });
     }
 
     function renderMatches() {
       const listEl = document.getElementById("matchesList");
-      const filtered = selectedLeague === "ALL" ? allRows : allRows.filter(r => r.league === selectedLeague);
-      document.getElementById("matchesTitle").textContent = `${LEAGUE_NAMES[selectedLeague]} (${filtered.length})`;
+      const filtered = getFilteredRows();
+      document.getElementById("matchesTitle").textContent = `${LEAGUE_NAMES[selectedLeague]} · ${selectedDate === "ALL" ? "All Dates" : selectedDate} (${filtered.length})`;
       listEl.innerHTML = "";
 
       if (!filtered.length) {
-        listEl.innerHTML = `<div class="hint" style="padding:10px 0;">No fixtures for ${LEAGUE_NAMES[selectedLeague]} yet.</div>`;
+        listEl.innerHTML = `<div class="hint" style="padding:10px 0;">No fixtures match this league/date filter.</div>`;
         return;
       }
 
@@ -210,6 +279,7 @@
         return {
           match,
           league: extractLeague(match),
+          dateKey: toWatDateKey(kickoffRaw),
           kickoff: formatKickoff(kickoffRaw),
           code,
           label: MARKET_LABELS[code] || code,
@@ -229,6 +299,7 @@
         return {
           match: String(s.match || ""),
           league: extractLeague(s.match || ""),
+          dateKey: found?.dateKey || toWatDateKey(s.kickoff || ""),
           kickoff: formatKickoff(s.kickoff || found?.kickoff || ""),
           code,
           label: MARKET_LABELS[code] || code,
