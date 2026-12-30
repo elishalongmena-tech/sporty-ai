@@ -12,7 +12,7 @@ KELLY_FRACTION = 0.25
 MAX_SINGLE_STAKE_NGN = 500
 MAX_ACCA_STAKE_NGN = 300
 DECAY = 0.985
-DC_MARKETS = {"1X", "X2", "12"}
+ALLOWED_MARKETS = {"1X", "X2", "12", "1", "2", "Over 2.5"}
 
 LEAGUES = {
     "E0": "https://www.football-data.co.uk/mmz4281/2627/E0.csv",
@@ -124,12 +124,10 @@ def probs_from_xg(hx, ax, max_goals=6):
 
 def pick_suggestion(probs):
     main_mkt = max(("1", "X", "2"), key=lambda k: probs[k])
-    dc_mkt = "1X" if probs["1X"] >= probs["X2"] else "X2"
-    if probs["X"] >= 0.27:
-        safe_mkt = dc_mkt
-    else:
-        safe_mkt = max(("1X", "12", "X2"), key=lambda k: probs[k])
-    return main_mkt, safe_mkt
+    dc_mkt = max(("1X", "12", "X2"), key=lambda k: probs[k])
+    # Recommended market: prefer DC when draw risk is elevated, otherwise best supported market
+    best_mkt = dc_mkt if (probs["X"] >= 0.27 or probs[dc_mkt] >= probs[main_mkt] + 0.12) else main_mkt
+    return main_mkt, dc_mkt, best_mkt
 
 
 def main():
@@ -155,9 +153,10 @@ def main():
         hx = m["teams"][ht]["ha"] * m["teams"][at]["ad"] * m["ah"]
         ax = m["teams"][at]["aa"] * m["teams"][ht]["hd"] * m["aa"]
         probs = probs_from_xg(hx, ax)
-        main_mkt, safe_mkt = pick_suggestion(probs)
+        main_mkt, dc_mkt, best_mkt = pick_suggestion(probs)
         main_prob = probs[main_mkt]
-        safe_prob = probs[safe_mkt]
+        dc_prob = probs[dc_mkt]
+        best_prob = probs[best_mkt]
         match_label = f"[{code}] {ht} vs {at}"
 
         predictions.append({
@@ -167,14 +166,16 @@ def main():
             "lean": main_mkt,
             "lean_prob": round(main_prob, 3),
             "fair_odds": round(1.0 / main_prob, 2) if main_prob > 0 else 99.0,
-            "safe_dc": safe_mkt,
-            "safe_prob": round(safe_prob, 3),
+            "safe_dc": dc_mkt,
+            "safe_prob": round(dc_prob, 3),
+            "recommended_market": best_mkt,
+            "recommended_prob": round(best_prob, 3),
             "o25_prob": round(probs["Over 2.5"], 3),
         })
 
         for mkt, odds in odds_map.items():
-            mkt_upper = str(mkt).upper()
-            if mkt_upper not in DC_MARKETS:
+            mkt_norm = "Over 2.5" if str(mkt).lower() in {"o2.5", "over 2.5"} else str(mkt).upper()
+            if mkt_norm not in ALLOWED_MARKETS:
                 continue
             try:
                 odds_val = float(odds)
@@ -183,7 +184,7 @@ def main():
             if odds_val <= 1.0:
                 continue
 
-            p = probs[mkt_upper]
+            p = probs[mkt_norm]
             edge = p - (1.0 / odds_val)
             if edge >= MIN_EDGE:
                 b = odds_val - 1.0
@@ -192,7 +193,7 @@ def main():
                 value_picks.append({
                     "match": match_label,
                     "kickoff": kickoff,
-                    "market": mkt_upper,
+                    "market": mkt_norm,
                     "odds": odds_val,
                     "fair_odds": round(1.0 / p, 2) if p > 0 else 99.0,
                     "model_prob": round(p, 3),
@@ -200,7 +201,7 @@ def main():
                     "stake_ngn": stake,
                 })
 
-    predictions.sort(key=lambda x: x["lean_prob"], reverse=True)
+    predictions.sort(key=lambda x: x["recommended_prob"], reverse=True)
     value_picks.sort(key=lambda x: x["edge"], reverse=True)
 
     acca_source = []
@@ -223,14 +224,14 @@ def main():
     if not acca_source:
         for pred in predictions:
             key = pred["match"]
-            if key not in seen and pred["safe_prob"] >= 0.45:
+            if key not in seen and pred["recommended_prob"] >= 0.45:
                 seen.add(key)
                 acca_source.append({
                     "match": key,
                     "kickoff": pred.get("kickoff"),
-                    "market": pred["safe_dc"],
-                    "odds": None,
-                    "model_prob": pred["safe_prob"],
+                    "market": pred["recommended_market"],
+                    "odds": pred["fair_odds"],
+                    "model_prob": pred["recommended_prob"],
                     "verified_ev": False,
                 })
             if len(acca_source) == 3:
@@ -264,7 +265,7 @@ def main():
     with open("daily_picks.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
 
-    print(f"Predictions: {len(predictions)} | Verified DC +EV picks: {len(value_picks)}")
+    print(f"Predictions: {len(predictions)} | Verified +EV picks: {len(value_picks)}")
 
 
 if __name__ == "__main__":
