@@ -26,13 +26,16 @@ LEAGUES = {
 
 # Tuple format: (league_code, home_team, away_team, real_odds_map, kickoff_wat_iso)
 FIXTURES = [
-    ("E0", "Fulham", "Arsenal", {}, "2026-12-30T20:30:00+01:00"),
-    ("E0", "Crystal Palace", "Bournemouth", {}, "2026-12-30T20:30:00+01:00"),
-    ("E0", "Coventry", "Brentford", {}, "2026-12-30T20:30:00+01:00"),
-    ("E0", "Man United", "Sunderland", {}, "2026-12-30T20:30:00+01:00"),
-    ("E0", "Newcastle", "Nott'm Forest", {}, "2026-12-30T20:30:00+01:00"),
-    ("E0", "Aston Villa", "Liverpool", {}, "2026-12-30T21:15:00+01:00"),
-    ("E0", "Ipswich", "Chelsea", {}, "2026-12-30T21:15:00+01:00"),
+    ("E0", "Leeds", "Everton", {}, "2027-01-01T21:00:00+01:00"),
+    ("E0", "Brighton", "Man United", {}, "2027-01-02T13:30:00+01:00"),
+    ("E0", "Sunderland", "Hull", {}, "2027-01-02T16:00:00+01:00"),
+    ("E0", "Arsenal", "Ipswich", {}, "2027-01-02T16:00:00+01:00"),
+    ("E0", "Liverpool", "Coventry", {}, "2027-01-02T16:00:00+01:00"),
+    ("E0", "Brentford", "Crystal Palace", {}, "2027-01-02T16:00:00+01:00"),
+    ("E0", "Nott'm Forest", "Fulham", {}, "2027-01-02T16:00:00+01:00"),
+    ("E0", "Bournemouth", "Aston Villa", {}, "2027-01-02T18:30:00+01:00"),
+    ("E0", "Chelsea", "Newcastle", {}, "2027-01-03T15:00:00+01:00"),
+    ("E0", "Man City", "Tottenham", {}, "2027-01-03T17:30:00+01:00"),
 ]
 
 
@@ -158,7 +161,6 @@ def pick_suggestion(probs):
 def fair_odds_from_prob(p):
     if not p or p <= 0.01:
         return 1.1
-    # Slight bookmaker-style margin haircut so assumed odds stay realistic
     return round(max(1.05, (1.0 / p) * 0.94), 2)
 
 
