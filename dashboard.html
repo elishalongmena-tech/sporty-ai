@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Sporty AI — Double Chance</title>
   <style>
-    :root { --bg:#0c1117; --card:#151d27; --line:#263244; --text:#eef3f8; --muted:#95a5b8; --ok:#22c55e; }
+    :root { --bg:#0c1117; --card:#151d27; --line:#263244; --text:#eef3f8; --muted:#95a5b8; }
     body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:16px; }
     .wrap { max-width:680px; margin:0 auto; }
     .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
@@ -25,14 +25,8 @@
     .pill.ev { background:rgba(34,197,94,.18); color:#86efac; }
     .slip-item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-top:1px solid var(--line); font-size:.9rem; }
     .slip-item:first-child { border-top:0; }
-    .slip-controls { display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
     .slip-summary { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:.94rem; line-height:1.6; }
     .win { color:#86efac; font-weight:700; }
-    .stake-row { display:flex; align-items:center; gap:8px; margin-top:8px; }
-    input[type="number"] { width:95px; padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:#0c1117; color:var(--text); }
-    input.mini { width:68px; padding:5px 7px; font-size:.84rem; }
-    .rm-btn { padding:5px 9px; font-size:.82rem; }
-    details summary { color:var(--muted); cursor:pointer; font-size:.85rem; margin-top:10px; }
   </style>
 </head>
 <body>
@@ -46,51 +40,38 @@
     </div>
 
     <div class="card" id="ticketCard">
-      <div class="dc-badge">Quick DC Ticket</div>
+      <div class="dc-badge">Suggested DC Ticket</div>
       <div id="ticketBody" class="hint" style="margin-top:8px;">Waiting for data...</div>
     </div>
 
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong>All Matches (1 Double Chance Each)</strong>
+        <strong>Matches (1 Double Chance Each)</strong>
         <button id="clearSlipBtn" style="padding:6px 10px;font-size:.82rem;">Clear Slip</button>
       </div>
       <div id="matchesList" style="margin-top:6px;"></div>
     </div>
 
     <div class="card" id="slipCard" style="display:none;">
-      <strong>Your Custom DC Slip</strong>
+      <strong>Selected DC Slip</strong>
       <div id="slipList" style="margin-top:6px;"></div>
-      <div class="stake-row">
-        <label for="slipStake" class="hint" style="margin:0;">Stake (₦):</label>
-        <input id="slipStake" type="number" min="50" step="50" value="200" />
-      </div>
       <div id="slipSummary" class="slip-summary"></div>
     </div>
-
-    <details>
-      <summary>Raw model notes</summary>
-      <div class="card" id="rawInfo" style="color:var(--muted);font-size:.84rem;"></div>
-    </details>
   </div>
 
   <script>
-    const DC_LABELS = {
-      "1X": "Home or Draw (1X)",
-      "X2": "Draw or Away (X2)",
-      "12": "Home or Away (12)"
-    };
+    const DC_LABELS = { "1X": "Home or Draw (1X)", "X2": "Draw or Away (X2)", "12": "Home or Away (12)" };
     let slip = [];
 
     function parseDc(text = "") {
-      const m = text.match(/\b(1X|X2|12)\b\s*\(?([0-9.]+)\%?\)?/i);
+      const m = text.match(/\b(1X|X2|12)\b\s*\(?([0-9.]+)%?\)?/i);
       return m ? { code: m[1].toUpperCase(), prob: parseFloat(m[2]) } : { code: "1X", prob: null };
     }
 
     function formatKickoff(raw) {
-      if (!raw) return "Kickoff: TBD";
+      if (!raw) return "Kickoff (WAT): TBD";
       const d = new Date(raw);
-      if (Number.isNaN(d.getTime())) return `Kickoff: ${String(raw)}`;
+      if (Number.isNaN(d.getTime())) return `Kickoff (WAT): ${String(raw)}`;
       const fmt = new Intl.DateTimeFormat("en-NG", {
         timeZone: "Africa/Lagos",
         weekday: "short",
@@ -102,14 +83,6 @@
       return `Kickoff (WAT): ${fmt.format(d)}`;
     }
 
-    function stakeLabel(stake, bankroll) {
-      const n = Number(stake || 0);
-      if (!n) return "Watch only";
-      const pct = bankroll ? (n / bankroll) * 100 : 0;
-      const tier = pct >= 4 ? "Medium" : "Small";
-      return `${tier} · ₦${Math.round(n).toLocaleString()}`;
-    }
-
     function render(data) {
       const bankroll = Number(data.bankroll || 10000);
       const updated = (data.updated_at || data.generated_at || "").replace("T", " ").slice(0, 19);
@@ -117,165 +90,121 @@
 
       const preds = Array.isArray(data.predictions) ? data.predictions : [];
       const values = Array.isArray(data.value_picks) ? data.value_picks : [];
-
       const bestValueByMatch = new Map();
+
       for (const v of values) {
         const key = (v.match || "").trim();
         const mkt = (v.market || "").toUpperCase();
         if (!["1X", "X2", "12"].includes(mkt)) continue;
         const prev = bestValueByMatch.get(key);
-        if (!prev || (v.edge || 0) > (prev.edge || 0)) bestValueByMatch.set(key, v);
+        if (!prev || Number(v.edge || 0) > Number(prev.edge || 0)) bestValueByMatch.set(key, v);
       }
 
       const rows = preds.map(p => {
         const match = (p.match || "").trim();
-        const dcText = p.safe_dc || p.dc || "";
-        const parsed = parseDc(dcText);
+        const parsed = parseDc(p.safe_dc || p.dc || "");
         const val = bestValueByMatch.get(match);
-        const code = val ? val.market.toUpperCase() : parsed.code;
-        const prob = parsed.prob;
+        const code = val ? String(val.market).toUpperCase() : parsed.code;
         const kickoffRaw = p.kickoff || p.commence_time || p.start_time || p.time || (val && (val.kickoff || val.commence_time)) || "";
+        const prob = val && Number(val.prob) > 0 ? Number(val.prob) : parsed.prob;
         return {
           match,
-          league: p.league || "",
           kickoff: formatKickoff(kickoffRaw),
           code,
           label: DC_LABELS[code] || code,
           prob,
           edge: val ? Number(val.edge || 0) : null,
-          odds: val && Number(val.odds) > 0 ? Number(val.odds) : null,
-          stake: val ? Number(val.stake || 0) : 0
+          odds: val && Number(val.odds) > 1 ? Number(val.odds) : null,
+          stake: val && Number(val.stake) > 0 ? Number(val.stake) : Math.min(200, Math.round(bankroll * 0.02))
         };
       });
 
       const listEl = document.getElementById("matchesList");
       listEl.innerHTML = "";
-      rows.forEach((r) => {
+      rows.forEach(r => {
         const div = document.createElement("div");
         div.className = "row";
-        const edgePill = r.edge && r.edge > 0
+        const pill = r.edge && r.edge > 0
           ? `<span class="pill ev">+${r.edge.toFixed(1)}% EV${r.odds ? ` @ ${r.odds}` : ""}</span>`
-          : `<span class="pill">Model DC</span>`;
-        const confText = r.prob != null ? `Confidence: ${r.prob.toFixed(1)}%` : "Confidence: —";
+          : `<span class="pill">${r.odds ? `DC @ ${r.odds}` : "Price pending"}</span>`;
         div.innerHTML = `
           <div>
             <div class="match">${r.match}</div>
             <div class="ko">${r.kickoff}</div>
-            <div class="conf">${confText}</div>
-            <div class="hint"><strong>${r.label}</strong> · ${stakeLabel(r.stake, bankroll)}</div>
+            <div class="conf">Confidence: ${r.prob != null ? `${r.prob.toFixed(1)}%` : "—"}</div>
+            <div class="hint"><strong>${r.label}</strong></div>
           </div>
           <div class="right">
-            ${edgePill}<br/>
+            ${pill}<br/>
             <button style="margin-top:7px;">Add</button>
           </div>
         `;
         div.querySelector("button").addEventListener("click", () => {
           slip = slip.filter(x => x.match !== r.match);
-          slip.push({
-            ...r,
-            customOdds: r.odds ? String(r.odds) : "",
-            customProb: r.prob != null ? String(r.prob) : ""
-          });
+          slip.push(r);
           renderSlip();
         });
         listEl.appendChild(div);
       });
 
-      const top = [...rows]
-        .filter(r => r.edge && r.edge > 0)
-        .sort((a, b) => (b.edge || 0) - (a.edge || 0))
-        .slice(0, 3);
-      const fallback = top.length ? top : [...rows].sort((a, b) => (b.prob || 0) - (a.prob || 0)).slice(0, 2);
-      const totalStake = fallback.reduce((s, x) => s + (x.stake || 0), 0) || Math.min(200, Math.round(bankroll * 0.02));
-      const quickConf = fallback.length && fallback.every(x => x.prob != null)
-        ? (fallback.reduce((p, x) => p * (x.prob / 100), 1) * 100).toFixed(1) + "%"
-        : "—";
-      document.getElementById("ticketBody").innerHTML = fallback.length
-        ? fallback.map(x => `• <strong>${x.match}</strong> (${x.kickoff}) → ${x.label}${x.prob != null ? ` (${x.prob.toFixed(1)}\%)` : ""}${x.odds ? ` @ ${x.odds}` : ""}`).join("<br/>") +
-          `<div style="margin-top:8px;color:#eef3f8;"><strong>Total Confidence:</strong> ${quickConf} · <strong>Suggested stake:</strong> ₦${Math.round(totalStake).toLocaleString()}</div>`
-        : "No DC picks available.";
+      const top = [...rows].filter(r => r.odds).sort((a, b) => (b.edge || 0) - (a.edge || 0)).slice(0, 3);
+      const ticket = data.suggested_accumulator || {};
+      const ticketLegs = Array.isArray(ticket.legs) && ticket.legs.length ? ticket.legs : top;
+      const ticketStake = Number(ticket.stake || (ticketLegs[0] && ticketLegs[0].stake) || Math.min(200, Math.round(bankroll * 0.02)));
+      const ticketOdds = Number(ticket.combined_odds || (ticketLegs.length ? ticketLegs.reduce((p, x) => p * (x.odds || 1), 1) : 0));
+      const ticketConf = ticket.total_confidence != null
+        ? `${Number(ticket.total_confidence).toFixed(1)}%`
+        : (ticketLegs.length && ticketLegs.every(x => x.prob != null)
+            ? `${(ticketLegs.reduce((p, x) => p * (x.prob / 100), 1) * 100).toFixed(1)}%`
+            : "—");
+      const ticketWin = Number(ticket.potential_win || (ticketOdds > 1 ? ticketStake * ticketOdds : 0));
 
-      document.getElementById("rawInfo").textContent =
-        `Matches loaded: ${rows.length} · DC value legs: ${bestValueByMatch.size}`;
+      document.getElementById("ticketBody").innerHTML = ticketLegs.length
+        ? ticketLegs.map(x => `• <strong>${x.match}</strong> (${x.kickoff || formatKickoff(x.kickoff_iso)}) → ${x.code}${x.odds ? ` @ ${x.odds}` : ""}`).join("<br/>") +
+          `<div style="margin-top:8px;color:#eef3f8;">` +
+          `<strong>Total Confidence:</strong> ${ticketConf} · <strong>Total Odds:</strong> ${ticketOdds > 1 ? `${ticketOdds.toFixed(2)}x` : "Price pending"}<br/>` +
+          `<strong>Stake:</strong> ₦${Math.round(ticketStake).toLocaleString()} · <strong>Potential Win:</strong> <span class="win">${ticketWin > 0 ? `₦${Math.round(ticketWin).toLocaleString()}` : "Price pending"}</span>` +
+          `</div>`
+        : "No priced DC ticket available yet.";
     }
 
     function renderSlip() {
       const card = document.getElementById("slipCard");
       const list = document.getElementById("slipList");
+      const summary = document.getElementById("slipSummary");
       if (!slip.length) { card.style.display = "none"; return; }
       card.style.display = "block";
 
-      list.innerHTML = "";
-      slip.forEach((x, i) => {
-        const item = document.createElement("div");
-        item.className = "slip-item";
-        item.innerHTML = `
-          <div>
-            <div><strong>${x.match}</strong> — <strong>${x.code}</strong></div>
-            <div class="hint">${x.kickoff}</div>
-          </div>
-          <div class="slip-controls">
-            <span class="hint" style="margin:0;">@</span>
-            <input class="mini odd-input" type="number" step="0.01" min="1.01" placeholder="Odds" value="${x.customOdds || ""}" />
-            <span class="hint" style="margin:0;">%</span>
-            <input class="mini prob-input" type="number" step="0.1" min="1" max="99.9" placeholder="Conf" value="${x.customProb || ""}" />
-            <button class="rm-btn" aria-label="Remove leg">×</button>
-          </div>
-        `;
-        const oddInput = item.querySelector(".odd-input");
-        const probInput = item.querySelector(".prob-input");
-        oddInput.addEventListener("input", () => { slip[i].customOdds = oddInput.value; updateSlipSummary(); });
-        probInput.addEventListener("input", () => { slip[i].customProb = probInput.value; updateSlipSummary(); });
-        item.querySelector("button").addEventListener("click", () => { slip.splice(i, 1); renderSlip(); });
-        list.appendChild(item);
-      });
-      updateSlipSummary();
-    }
-   function updateSlipSummary() {
-      const summary = document.getElementById("slipSummary");
-      const stake = Math.max(0, Number(document.getElementById("slipStake").value || 0));
-      const validOdds = slip.map(x => Number(x.customOdds)).filter(n => Number.isFinite(n) && n > 1);
-      const validProbs = slip.map(x => Number(x.customProb)).filter(n => Number.isFinite(n) && n > 0 && n < 100);
+      list.innerHTML = slip.map(x =>
+        `<div class="slip-item"><div><strong>${x.match}</strong> — <strong>${x.code}</strong><div class="hint">${x.kickoff}</div></div><div>${x.odds ? `@ ${x.odds}` : "Price pending"}</div></div>`
+      ).join("");
 
-      const totalConf = validProbs.length
-        ? (validProbs.reduce((p, n) => p * (n / 100), 1) * 100).toFixed(1) + "%"
+      const priced = slip.filter(x => x.odds && x.odds > 1);
+      const stake = slip.reduce((max, x) => Math.max(max, Number(x.stake || 0)), 0) || 200;
+      const conf = slip.every(x => x.prob != null)
+        ? `${(slip.reduce((p, x) => p * (x.prob / 100), 1) * 100).toFixed(1)}%`
         : "—";
 
-      if (!validOdds.length) {
-        summary.innerHTML =
-          `<div><strong>Total Confidence:</strong> ${totalConf}</div>` +
-          `<div class="hint">Enter odds on at least one leg to see Total Odds and Potential Win.</div>`;
+      if (!priced.length) {
+        summary.innerHTML = `<div><strong>Total Confidence:</strong> ${conf}</div><div class="hint">Price pending in daily_picks.json.</div>`;
         return;
       }
-
-      const totalOdds = validOdds.reduce((prod, n) => prod * n, 1);
+      const totalOdds = priced.reduce((p, x) => p * x.odds, 1);
       const potentialWin = stake * totalOdds;
-      const profit = potentialWin - stake;
-      const missingOdds = slip.length - validOdds.length;
-      const missingConf = slip.length - validProbs.length;
-
       summary.innerHTML =
-        `<div><strong>Total Confidence:</strong> ${totalConf}</div>` +
+        `<div><strong>Total Confidence:</strong> ${conf}</div>` +
         `<div><strong>Total Odds:</strong> ${totalOdds.toFixed(2)}x</div>` +
-        `<div><strong>Potential Win:</strong> <span class="win">₦${potentialWin.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span></div>` +
-        `<div class="hint">Est. Profit: ₦${profit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>` +
-        (missingOdds ? `<div class="hint">${missingOdds} leg(s) missing odds excluded from total.</div>` : "") +
-        (missingConf ? `<div class="hint">${missingConf} leg(s) missing confidence excluded from combined %.</div>` : "");
+        `<div><strong>Stake:</strong> ₦${Math.round(stake).toLocaleString()} · <strong>Potential Win:</strong> <span class="win">₦${Math.round(potentialWin).toLocaleString()}</span></div>`;
     }
 
     async function loadJson() {
       const res = await fetch(`./daily_picks.json?t=${Date.now()}`, { cache: "no-store" });
-      const data = await res.json();
-      render(data);
+      render(await res.json());
     }
 
-    document.getElementById("slipStake").addEventListener("input", updateSlipSummary);
     document.getElementById("reloadBtn").addEventListener("click", loadJson);
     document.getElementById("clearSlipBtn").addEventListener("click", () => { slip = []; renderSlip(); });
-    loadJson().catch(() => {
-      document.getElementById("meta").textContent = "Could not load daily_picks.json";
-    });
+    loadJson().catch(() => { document.getElementById("meta").textContent = "Could not load daily_picks.json"; });
   </script>
 </body>
 </html>
-    
