@@ -12,7 +12,7 @@
     h1 { margin:0; font-size:1.25rem; }
     .sub { color:var(--muted); font-size:.85rem; margin-top:4px; }
     button { background:#1f2d3d; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 13px; font-weight:600; cursor:pointer; }
-    .filters { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+    .filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; }
     .chip { padding:6px 12px; border-radius:999px; font-size:.82rem; background:#1f2d3d; border:1px solid var(--line); color:var(--muted); }
     .chip.active { background:rgba(34,197,94,.18); border-color:var(--accent); color:#86efac; }
     .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:12px; }
@@ -29,7 +29,7 @@
     .slip-item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-top:1px solid var(--line); font-size:.9rem; }
     .slip-item:first-child { border-top:0; }
     .slip-controls { display:flex; align-items:center; gap:6px; }
-    input[type="number"] { padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:#0c1117; color:var(--text); font-weight:700; }
+    input[type="number"], input[type="date"] { padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:#0c1117; color:var(--text); font-weight:700; }
     input.odd-input { width:74px; font-size:.85rem; }
     input.stake-input { width:115px; font-size:.95rem; }
     .stake-box { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
@@ -67,6 +67,11 @@
 
     <div class="filters" id="leagueFilters"></div>
     <div class="filters" id="dateFilters"></div>
+    <div class="filters">
+      <label for="datePicker" class="hint" style="margin:0;"><strong>Pick Date (WAT):</strong></label>
+      <input id="datePicker" type="date" />
+      <button id="clearDateBtn" style="padding:6px 10px;font-size:.8rem;">All Dates</button>
+    </div>
 
     <div class="card">
       <strong id="matchesTitle">Matches (AI Recommended Market)</strong>
@@ -122,15 +127,6 @@
       }).format(d);
     }
 
-    function todayWatKey() {
-      return new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Africa/Lagos",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit"
-      }).format(new Date());
-    }
-
     function formatKickoff(raw) {
       if (!raw) return "Kickoff (WAT): TBD";
       const d = new Date(raw);
@@ -148,14 +144,7 @@
 
     function formatDateChipLabel(key) {
       if (key === "ALL") return `All Dates (${allRows.length})`;
-      if (key === "TODAY") {
-        const count = allRows.filter(r => r.dateKey === todayWatKey()).length;
-        return `Today WAT (${count})`;
-      }
-      if (key === "TBD") {
-        const count = allRows.filter(r => r.dateKey === "TBD").length;
-        return `TBD (${count})`;
-      }
+      if (key === "TBD") return `TBD (${allRows.filter(r => r.dateKey === "TBD").length})`;
       const count = allRows.filter(r => r.dateKey === key).length;
       const d = new Date(`${key}T12:00:00+01:00`);
       const label = Number.isNaN(d.getTime())
@@ -165,12 +154,9 @@
     }
 
     function getFilteredRows() {
-      const today = todayWatKey();
       return allRows.filter(r => {
         const leagueOk = selectedLeague === "ALL" || r.league === selectedLeague;
-        const dateOk =
-          selectedDate === "ALL" ||
-          (selectedDate === "TODAY" ? r.dateKey === today : r.dateKey === selectedDate);
+        const dateOk = selectedDate === "ALL" || r.dateKey === selectedDate;
         return leagueOk && dateOk;
       });
     }
@@ -194,14 +180,13 @@
       const dateEl = document.getElementById("dateFilters");
       dateEl.innerHTML = "";
       const uniqueDates = Array.from(new Set(allRows.map(r => r.dateKey))).sort();
-      const dateOptions = ["ALL", "TODAY", ...uniqueDates];
-
-      dateOptions.forEach(key => {
+      ["ALL", ...uniqueDates].forEach(key => {
         const btn = document.createElement("button");
         btn.className = `chip${selectedDate === key ? " active" : ""}`;
         btn.textContent = formatDateChipLabel(key);
         btn.addEventListener("click", () => {
           selectedDate = key;
+          document.getElementById("datePicker").value = key === "ALL" || key === "TBD" ? "" : key;
           renderFilters();
           renderMatches();
         });
@@ -279,7 +264,7 @@
         return {
           match,
           league: extractLeague(match),
-          dateKey: toWatDateKey(kickoffRaw),
+          dateKey: p.date_wat || toWatDateKey(kickoffRaw),
           kickoff: formatKickoff(kickoffRaw),
           code,
           label: MARKET_LABELS[code] || code,
@@ -403,6 +388,17 @@
       } catch (err) {
         meta.textContent = `Reload failed: ${err.message || err}`;
       }
+    });
+    document.getElementById("datePicker").addEventListener("change", (e) => {
+      selectedDate = e.target.value || "ALL";
+      renderFilters();
+      renderMatches();
+    });
+    document.getElementById("clearDateBtn").addEventListener("click", () => {
+      document.getElementById("datePicker").value = "";
+      selectedDate = "ALL";
+      renderFilters();
+      renderMatches();
     });
     document.getElementById("resetRecBtn").addEventListener("click", () => {
       document.getElementById("stakeInput").value = String(recommendedStake);
