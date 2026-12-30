@@ -28,10 +28,14 @@
     .pill.ev { background:rgba(34,197,94,.18); color:#86efac; }
     .slip-item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-top:1px solid var(--line); font-size:.9rem; }
     .slip-item:first-child { border-top:0; }
+    .slip-controls { display:flex; align-items:center; gap:6px; }
+    input[type="number"] { padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:#0c1117; color:var(--text); font-weight:700; }
+    input.odd-input { width:74px; font-size:.85rem; }
+    input.stake-input { width:115px; font-size:.95rem; }
     .stake-box { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
-    .stake-box input { width:120px; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:#0c1117; color:var(--text); font-size:.95rem; font-weight:700; }
     .slip-summary { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:.95rem; line-height:1.65; }
     .win { color:#86efac; font-weight:700; }
+    .rm-btn { padding:5px 9px; font-size:.82rem; }
   </style>
 </head>
 <body>
@@ -44,7 +48,7 @@
       <button id="reloadBtn">Reload JSON</button>
     </div>
 
-    <div class="card" id="slipCard">
+    <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <div class="badge">Recommended Slip &amp; Total Potential Win</div>
         <div style="display:flex;gap:6px;">
@@ -55,7 +59,7 @@
       <div id="slipList" style="margin-top:8px;" class="hint">Waiting for data...</div>
       <div class="stake-box">
         <label for="stakeInput" class="hint" style="margin:0;"><strong>Stake (₦):</strong></label>
-        <input id="stakeInput" type="number" min="50" step="50" value="200" />
+        <input id="stakeInput" class="stake-input" type="number" min="50" step="50" value="200" />
         <span class="hint" id="recStakeHint" style="margin:0;"></span>
       </div>
       <div id="slipSummary" class="slip-summary"></div>
@@ -91,7 +95,6 @@
     let recommendedLegs = [];
     let slip = [];
     let recommendedStake = 200;
-    let serverTicket = null;
 
     function toPct(val) {
       if (val === null || val === undefined || val === "") return null;
@@ -144,16 +147,17 @@
       listEl.innerHTML = "";
 
       if (!filtered.length) {
-        listEl.innerHTML = `<div class="hint" style="padding:10px 0;">No fixtures in <code>FIXTURES</code> for ${LEAGUE_NAMES[selectedLeague]} yet.</div>`;
+        listEl.innerHTML = `<div class="hint" style="padding:10px 0;">No fixtures for ${LEAGUE_NAMES[selectedLeague]} yet.</div>`;
         return;
       }
 
       filtered.forEach(r => {
         const div = document.createElement("div");
         div.className = "row";
+        const tag = r.assumed ? "Est." : "Live";
         const pill = r.edgePct && r.edgePct > 0
-          ? `<span class="pill ev">+${r.edgePct.toFixed(1)}% EV${r.odds ? ` @ ${r.odds}` : ""}</span>`
-          : `<span class="pill">${r.odds ? `Ref @ ${r.odds}` : "Price pending"}</span>`;
+          ? `<span class="pill ev">+${r.edgePct.toFixed(1)}% EV @ ${r.odds}</span>`
+          : `<span class="pill">${tag} @ ${r.odds}</span>`;
         div.innerHTML = `
           <div>
             <div class="match">${r.match}</div>
@@ -168,7 +172,7 @@
         `;
         div.querySelector("button").addEventListener("click", () => {
           slip = slip.filter(x => x.match !== r.match);
-          slip.push(r);
+          slip.push({ ...r, editOdds: String(r.odds) });
           renderSlip();
         });
         listEl.appendChild(div);
@@ -176,8 +180,8 @@
     }
 
     function render(data) {
-      const bankroll = Number(data.bankroll_ngn ?? data.bankroll ?? 10000);
-      const updated = String(data.generated_at ?? data.updated_at ?? "").replace("T", " ").slice(0, 19);
+      const bankroll = Number(data.bankroll_ngn ?? 10000);
+      const updated = String(data.generated_at ?? "").replace("T", " ").slice(0, 19);
       document.getElementById("meta").textContent = `Bankroll ₦${bankroll.toLocaleString()} · Updated ${updated || "latest"}`;
 
       const preds = Array.isArray(data.predictions) ? data.predictions : [];
@@ -194,14 +198,15 @@
         const match = String(p.match || "").trim();
         const val = bestValueByMatch.get(match);
         const code = String(val ? val.market : (p.recommended_market || p.safe_dc || "1X"));
-        const kickoffRaw = p.kickoff || p.commence_time || (val && val.kickoff) || "";
+        const kickoffRaw = p.kickoff || (val && val.kickoff) || "";
         const probPct = val && val.model_prob != null
           ? toPct(val.model_prob)
           : toPct(p.recommended_prob ?? p.safe_prob ?? p.lean_prob);
         const edgePct = val && val.edge != null ? toPct(val.edge) : null;
+        const assumed = !(val && Number(val.odds) > 1 && val.assumed_odds !== true);
         const odds = val && Number(val.odds) > 1
           ? Number(val.odds)
-          : (Number(p.fair_odds) > 1 ? Number(p.fair_odds) : null);
+          : (Number(p.fair_odds) > 1 ? Number(p.fair_odds) : 1.5);
         return {
           match,
           league: extractLeague(match),
@@ -210,15 +215,17 @@
           label: MARKET_LABELS[code] || code,
           probPct,
           edgePct,
-          odds
+          odds,
+          assumed
         };
       });
 
-      serverTicket = data.suggested_acca || null;
-      const selections = Array.isArray(serverTicket?.selections) ? serverTicket.selections : [];
+      const ticket = data.suggested_acca || {};
+      const selections = Array.isArray(ticket.selections) ? ticket.selections : [];
       recommendedLegs = selections.map(s => {
         const found = allRows.find(r => r.match === s.match);
         const code = String(s.market || found?.code || "1X");
+        const odds = Number(s.odds) > 1 ? Number(s.odds) : (found?.odds ?? 1.5);
         return {
           match: String(s.match || ""),
           league: extractLeague(s.match || ""),
@@ -227,19 +234,25 @@
           label: MARKET_LABELS[code] || code,
           probPct: toPct(s.model_prob) ?? found?.probPct ?? null,
           edgePct: found?.edgePct ?? null,
-          odds: Number(s.odds) > 1 ? Number(s.odds) : (found?.odds ?? null)
+          odds,
+          editOdds: String(odds),
+          assumed: s.assumed_odds !== false && found?.assumed !== false
         };
       });
 
-      const recStake = Number(serverTicket?.suggested_stake_ngn ?? 200);
+      const recStake = Number(serverStake(ticket) ?? 200);
       recommendedStake = recStake > 0 ? recStake : 200;
       document.getElementById("stakeInput").value = String(recommendedStake);
       document.getElementById("recStakeHint").textContent = `Rec: ₦${Math.round(recommendedStake).toLocaleString()}`;
 
-      slip = [...recommendedLegs];
+      slip = recommendedLegs.map(x => ({ ...x }));
       renderFilters();
       renderMatches();
       renderSlip();
+    }
+
+    function serverStake(ticket) {
+      return ticket && ticket.suggested_stake_ngn != null ? Number(ticket.suggested_stake_ngn) : 200;
     }
 
     function renderSlip() {
@@ -249,40 +262,63 @@
         updateSlipSummary();
         return;
       }
-      list.innerHTML = slip.map(x =>
-        `<div class="slip-item"><div><strong>${x.match}</strong> — <strong>${x.code}</strong><div class="hint">${x.kickoff}</div></div><div>${x.odds ? `@ ${x.odds}` : "Pending"}</div></div>`
-      ).join("");
+
+      list.innerHTML = "";
+      slip.forEach((x, i) => {
+        const div = document.createElement("div");
+        div.className = "slip-item";
+        div.innerHTML = `
+          <div>
+            <div><strong>${x.match}</strong> — <strong>${x.code}</strong></div>
+            <div class="hint">${x.kickoff}${x.assumed ? " · Est. odds" : ""}</div>
+          </div>
+          <div class="slip-controls">
+            <span class="hint" style="margin:0;">@</span>
+            <input class="odd-input" type="number" step="0.01" min="1.01" value="${x.editOdds}" />
+            <button class="rm-btn" aria-label="Remove leg">×</button>
+          </div>
+        `;
+        const input = div.querySelector("input");
+        input.addEventListener("input", () => {
+          slip[i].editOdds = input.value;
+          slip[i].assumed = false;
+          updateSlipSummary();
+        });
+        div.querySelector("button").addEventListener("click", () => {
+          slip.splice(i, 1);
+          renderSlip();
+        });
+        list.appendChild(div);
+      });
       updateSlipSummary();
     }
 
     function updateSlipSummary() {
       const summary = document.getElementById("slipSummary");
       const stake = Math.max(0, Number(document.getElementById("stakeInput").value || 0));
-      const isExactRec =
-        serverTicket &&
-        slip.length === recommendedLegs.length &&
-        slip.every((x, i) => x.match === recommendedLegs[i].match && x.code === recommendedLegs[i].code);
-
+      const oddsList = slip.map(x => Number(x.editOdds)).filter(n => Number.isFinite(n) && n > 1);
       const confPct = slip.length && slip.every(x => x.probPct != null)
         ? slip.reduce((p, x) => p * (x.probPct / 100), 1) * 100
         : null;
 
-      let totalOdds = 0;
-      if (isExactRec && Number(serverTicket.combined_odds) > 1) {
-        totalOdds = Number(serverTicket.combined_odds);
-      } else {
-        const priced = slip.filter(x => x.odds && x.odds > 1);
-        totalOdds = priced.length ? priced.reduce((p, x) => p * x.odds, 1) : 0;
+      if (!oddsList.length) {
+        summary.innerHTML =
+          `<div><strong>Total Confidence:</strong> ${confPct != null ? `${confPct.toFixed(1)}%` : "—"}</div>` +
+          `<div><strong>Total Odds:</strong> — · <strong>Total Potential Win:</strong> —</div>`;
+        return;
       }
 
-      const potentialWin = totalOdds > 1 ? stake * totalOdds : 0;
-      const profit = potentialWin > 0 ? potentialWin - stake : 0;
+      const totalOdds = oddsList.reduce((p, n) => p * n, 1);
+      const potentialWin = stake * totalOdds;
+      const profit = potentialWin - stake;
+      const anyAssumed = slip.some(x => x.assumed);
 
       summary.innerHTML =
         `<div><strong>Total Confidence:</strong> ${confPct != null ? `${confPct.toFixed(1)}%` : "—"}</div>` +
-        `<div><strong>Total Odds:</strong> ${totalOdds > 1 ? `${totalOdds.toFixed(2)}x` : "Price pending"}</div>` +
-        `<div><strong>Total Potential Win:</strong> <span class="win">${potentialWin > 0 ? `₦${Math.round(potentialWin).toLocaleString()}` : "Price pending"}</span>` +
-        `${profit > 0 ? ` · <span class="hint">Est. Profit: ₦${Math.round(profit).toLocaleString()}</span>` : ""}</div>`;
+        `<div><strong>Total Odds:</strong> ${totalOdds.toFixed(2)}x</div>` +
+        `<div><strong>Total Potential Win:</strong> <span class="win">₦${Math.round(potentialWin).toLocaleString()}</span>` +
+        ` · <span class="hint">Est. Profit: ₦${Math.round(profit).toLocaleString()}</span></div>` +
+        (anyAssumed ? `<div class="hint">Includes assumed model odds—edit any leg box to match SportyBet.</div>` : "");
     }
 
     async function loadJson() {
@@ -294,7 +330,7 @@
     document.getElementById("reloadBtn").addEventListener("click", loadJson);
     document.getElementById("resetRecBtn").addEventListener("click", () => {
       document.getElementById("stakeInput").value = String(recommendedStake);
-      slip = [...recommendedLegs];
+      slip = recommendedLegs.map(x => ({ ...x }));
       renderSlip();
     });
     document.getElementById("clearSlipBtn").addEventListener("click", () => {
@@ -303,7 +339,6 @@
     });
     loadJson().catch(() => {
       document.getElementById("meta").textContent = "Could not load daily_picks.json";
-      document.getElementById("slipSummary").innerHTML = `<strong>Total Potential Win:</strong> —`;
     });
   </script>
 </body>
