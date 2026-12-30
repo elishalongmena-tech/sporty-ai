@@ -1,3 +1,4 @@
+import argparse
 import csv
 import json
 import math
@@ -8,6 +9,9 @@ from zoneinfo import ZoneInfo
 import numpy as np
 
 WAT = ZoneInfo("Africa/Lagos")
+
+# Set to None for all dates, "TODAY" for current WAT date, or "YYYY-MM-DD"
+DATE_FILTER = None
 
 BANKROLL_NGN = 10000
 MIN_EDGE = 0.03
@@ -26,6 +30,13 @@ LEAGUES = {
 
 # Tuple format: (league_code, home_team, away_team, real_odds_map, kickoff_wat_iso)
 FIXTURES = [
+    ("E0", "Fulham", "Arsenal", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Crystal Palace", "Bournemouth", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Coventry", "Brentford", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Man United", "Sunderland", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Newcastle", "Nott'm Forest", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Aston Villa", "Liverpool", {}, "2026-12-30T21:15:00+01:00"),
+    ("E0", "Ipswich", "Chelsea", {}, "2026-12-30T21:15:00+01:00"),
     ("E0", "Leeds", "Everton", {}, "2027-01-01T21:00:00+01:00"),
     ("E0", "Brighton", "Man United", {}, "2027-01-02T13:30:00+01:00"),
     ("E0", "Sunderland", "Hull", {}, "2027-01-02T16:00:00+01:00"),
@@ -37,6 +48,16 @@ FIXTURES = [
     ("E0", "Chelsea", "Newcastle", {}, "2027-01-03T15:00:00+01:00"),
     ("E0", "Man City", "Tottenham", {}, "2027-01-03T17:30:00+01:00"),
 ]
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Scan league fixtures with optional WAT date filter.")
+    parser.add_argument(
+        "--date",
+        default=None,
+        help="Filter by WAT date: ALL, TODAY, or YYYY-MM-DD (overrides DATE_FILTER).",
+    )
+    return parser.parse_args()
 
 
 def load_odds_override(path="odds_override.json"):
@@ -60,6 +81,30 @@ def to_wat_iso(raw):
         return dt.astimezone(WAT).isoformat()
     except ValueError:
         return str(raw)
+
+
+def wat_date_key(kickoff_iso):
+    if not kickoff_iso:
+        return "TBD"
+    try:
+        dt = datetime.fromisoformat(str(kickoff_iso).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=WAT)
+        return dt.astimezone(WAT).strftime("%Y-%m-%d")
+    except ValueError:
+        return str(kickoff_iso)[:10] or "TBD"
+
+
+def resolve_target_date(cli_date, today_str):
+    raw = cli_date if cli_date is not None else DATE_FILTER
+    if not raw:
+        return None
+    norm = str(raw).strip().upper()
+    if norm in {"ALL", "NONE"}:
+        return None
+    if norm == "TODAY":
+        return today_str
+    return str(raw).strip()
 
 
 def download_csvs(codes):
@@ -165,26 +210,40 @@ def fair_odds_from_prob(p):
 
 
 def main():
-    codes = sorted({x[0] for x in FIXTURES} | {"E0"})
-    download_csvs(codes)
-    models = {c: load_league_strengths(c) for c in codes}
-    overrides = load_odds_override()
+    args = parse_args()
+    now_wat = datetime.now(WAT)
+    today_str = now_wat.strftime("%Y-%m-%d")
+    target_date = resolve_target_date(args.date, today_str)
 
-    predictions = []
-    value_picks = []
-    total_matches = 0
+    overrides = load_odds_override()
+    normalized_fixtures = []
+    dates_available = set()
 
     for item in FIXTURES:
         code, ht, at = item[0], item[1], item[2]
         odds_map = item[3] if len(item) > 3 and isinstance(item[3], dict) else {}
         kickoff = item[4] if len(item) > 4 else None
-
         match_label = f"[{code}] {ht} vs {at}"
         ov = overrides.get(match_label, {})
         if isinstance(ov.get("odds"), dict) and ov["odds"]:
             odds_map = ov["odds"]
         kickoff = to_wat_iso(ov.get("kickoff") or kickoff)
+        d_key = wat_date_key(kickoff)
+        dates_available.add(d_key)
 
+        if target_date and d_key != target_date:
+            continue
+        normalized_fixtures.append((code, ht, at, odds_map, kickoff, match_label, d_key))
+
+    codes = sorted({x[0] for x in normalized_fixtures} | {"E0"})
+    download_csvs(codes)
+    models = {c: load_league_strengths(c) for c in codes}
+
+    predictions = []
+    value_picks = []
+    total_matches = 0
+
+    for code, ht, at, odds_map, kickoff, match_label, d_key in normalized_fixtures:
         m = models.get(code)
         if not m or ht not in m["teams"] or at not in m["teams"]:
             print(f"Skip {code} {ht} vs {at} (check CSV team name)")
@@ -200,6 +259,7 @@ def main():
 
         predictions.append({
             "match": match_label,
+            "date_wat": d_key,
             "kickoff": kickoff,
             "xg": f"{hx:.2f}-{ax:.2f}",
             "lean": main_mkt,
@@ -231,6 +291,7 @@ def main():
                 stake = int(min(MAX_SINGLE_STAKE_NGN, round(BANKROLL_NGN * kelly * KELLY_FRACTION)))
                 value_picks.append({
                     "match": match_label,
+                    "date_wat": d_key,
                     "kickoff": kickoff,
                     "market": mkt_norm,
                     "odds": odds_val,
@@ -240,7 +301,7 @@ def main():
                     "stake_ngn": stake,
                 })
 
-    predictions.sort(key=lambda x: x["recommended_prob"], reverse=True)
+    predictions.sort(key=lambda x: (x["kickoff"] or "", -x["recommended_prob"]))
     value_picks.sort(key=lambda x: x["edge"], reverse=True)
 
     acca_source = []
@@ -262,7 +323,7 @@ def main():
             break
 
     if not acca_source:
-        for pred in predictions:
+        for pred in sorted(predictions, key=lambda x: x["recommended_prob"], reverse=True):
             key = pred["match"]
             if key not in seen and pred["recommended_prob"] >= 0.45:
                 seen.add(key)
@@ -285,7 +346,9 @@ def main():
     potential_win_ngn = round(acca_stake * combined_odds) if combined_odds > 0 else 0
 
     payload = {
-        "generated_at": datetime.now(WAT).isoformat(),
+        "generated_at": now_wat.isoformat(),
+        "date_filter": target_date or "ALL",
+        "dates_available": sorted(dates_available),
         "matches_analyzed": total_matches,
         "bankroll_ngn": BANKROLL_NGN,
         "max_single_stake_ngn": MAX_SINGLE_STAKE_NGN,
@@ -305,9 +368,8 @@ def main():
     with open("daily_picks.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
 
-    print(f"Predictions: {len(predictions)} | Verified +EV picks: {len(value_picks)}")
+    print(f"Filter: {target_date or 'ALL'} | Predictions: {len(predictions)} | Verified +EV picks: {len(value_picks)}")
 
 
 if __name__ == "__main__":
     main()
-    
