@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Sporty AI — Double Chance</title>
+  <title>Sporty AI — Recommended Picks</title>
   <style>
     :root { --bg:#0c1117; --card:#151d27; --line:#263244; --text:#eef3f8; --muted:#95a5b8; --accent:#22c55e; }
     body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:16px; }
@@ -16,7 +16,7 @@
     .chip { padding:6px 12px; border-radius:999px; font-size:.82rem; background:#1f2d3d; border:1px solid var(--line); color:var(--muted); }
     .chip.active { background:rgba(34,197,94,.18); border-color:var(--accent); color:#86efac; }
     .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:12px; }
-    .dc-badge { display:inline-block; padding:4px 9px; border-radius:999px; font-weight:700; font-size:.82rem; background:rgba(34,197,94,.16); color:#86efac; }
+    .badge { display:inline-block; padding:4px 9px; border-radius:999px; font-weight:700; font-size:.82rem; background:rgba(34,197,94,.16); color:#86efac; }
     .row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 0; border-top:1px solid var(--line); }
     .row:first-of-type { border-top:0; }
     .match { font-weight:700; }
@@ -28,9 +28,9 @@
     .pill.ev { background:rgba(34,197,94,.18); color:#86efac; }
     .slip-item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-top:1px solid var(--line); font-size:.9rem; }
     .slip-item:first-child { border-top:0; }
-    .stake-box { display:flex; align-items:center; gap:10px; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
+    .stake-box { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
     .stake-box input { width:120px; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:#0c1117; color:var(--text); font-size:.95rem; font-weight:700; }
-    .slip-summary { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:.94rem; line-height:1.6; }
+    .slip-summary { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:.95rem; line-height:1.65; }
     .win { color:#86efac; font-weight:700; }
   </style>
 </head>
@@ -38,46 +38,60 @@
   <div class="wrap">
     <div class="top">
       <div>
-        <h1>Double Chance Picks</h1>
+        <h1>AI Recommended Picks</h1>
         <div class="sub" id="meta">Loading daily_picks.json...</div>
       </div>
       <button id="reloadBtn">Reload JSON</button>
     </div>
 
-    <div class="card" id="ticketCard">
-      <div class="dc-badge">Suggested DC Ticket</div>
-      <div id="ticketBody" class="hint" style="margin-top:8px;">Waiting for data...</div>
-    </div>
-
-    <div class="filters" id="leagueFilters"></div>
-
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong id="matchesTitle">Matches (1 Double Chance Each)</strong>
-        <button id="clearSlipBtn" style="padding:6px 10px;font-size:.82rem;">Clear Slip</button>
+    <div class="card" id="slipCard">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="badge">Recommended Slip &amp; Total Potential Win</div>
+        <div style="display:flex;gap:6px;">
+          <button id="resetRecBtn" style="padding:6px 10px;font-size:.8rem;">Use AI Rec</button>
+          <button id="clearSlipBtn" style="padding:6px 10px;font-size:.8rem;">Clear</button>
+        </div>
       </div>
-      <div id="matchesList" style="margin-top:6px;"></div>
-    </div>
-
-    <div class="card" id="slipCard" style="display:none;">
-      <strong>Selected DC Slip</strong>
-      <div id="slipList" style="margin-top:6px;"></div>
+      <div id="slipList" style="margin-top:8px;" class="hint">Waiting for data...</div>
       <div class="stake-box">
-        <label for="stakeInput" class="hint" style="margin:0;"><strong>Your Stake (₦):</strong></label>
+        <label for="stakeInput" class="hint" style="margin:0;"><strong>Stake (₦):</strong></label>
         <input id="stakeInput" type="number" min="50" step="50" value="200" />
         <span class="hint" id="recStakeHint" style="margin:0;"></span>
       </div>
       <div id="slipSummary" class="slip-summary"></div>
     </div>
+
+    <div class="filters" id="leagueFilters"></div>
+
+    <div class="card">
+      <strong id="matchesTitle">Matches (AI Recommended Market)</strong>
+      <div id="matchesList" style="margin-top:6px;"></div>
+    </div>
   </div>
 
   <script>
-    const DC_LABELS = { "1X": "Home or Draw (1X)", "X2": "Draw or Away (X2)", "12": "Home or Away (12)" };
-    const LEAGUE_NAMES = { "ALL": "All Leagues", "E0": "Premier League (E0)", "SP1": "La Liga (SP1)", "I1": "Serie A (I1)", "D1": "Bundesliga (D1)" };
+    const MARKET_LABELS = {
+      "1X": "Double Chance: Home or Draw (1X)",
+      "X2": "Double Chance: Draw or Away (X2)",
+      "12": "Double Chance: Home or Away (12)",
+      "1": "Single: Home Win (1)",
+      "2": "Single: Away Win (2)",
+      "Over 2.5": "Goals: Over 2.5"
+    };
+    const LEAGUE_NAMES = {
+      "ALL": "All Leagues",
+      "E0": "Premier League (E0)",
+      "SP1": "La Liga (SP1)",
+      "I1": "Serie A (I1)",
+      "D1": "Bundesliga (D1)"
+    };
+
     let allRows = [];
     let selectedLeague = "ALL";
+    let recommendedLegs = [];
     let slip = [];
     let recommendedStake = 200;
+    let serverTicket = null;
 
     function toPct(val) {
       if (val === null || val === undefined || val === "") return null;
@@ -108,9 +122,8 @@
 
     function renderFilters() {
       const filterEl = document.getElementById("leagueFilters");
-      const codes = ["ALL", "E0", "SP1", "I1", "D1"];
       filterEl.innerHTML = "";
-      codes.forEach(code => {
+      ["ALL", "E0", "SP1", "I1", "D1"].forEach(code => {
         const count = code === "ALL" ? allRows.length : allRows.filter(r => r.league === code).length;
         const btn = document.createElement("button");
         btn.className = `chip${selectedLeague === code ? " active" : ""}`;
@@ -140,7 +153,7 @@
         div.className = "row";
         const pill = r.edgePct && r.edgePct > 0
           ? `<span class="pill ev">+${r.edgePct.toFixed(1)}% EV${r.odds ? ` @ ${r.odds}` : ""}</span>`
-          : `<span class="pill">${r.odds ? `DC @ ${r.odds}` : "Price pending"}</span>`;
+          : `<span class="pill">${r.odds ? `Ref @ ${r.odds}` : "Price pending"}</span>`;
         div.innerHTML = `
           <div>
             <div class="match">${r.match}</div>
@@ -173,8 +186,6 @@
 
       for (const v of values) {
         const key = String(v.match || "").trim();
-        const mkt = String(v.market || "").toUpperCase();
-        if (!["1X", "X2", "12"].includes(mkt)) continue;
         const prev = bestValueByMatch.get(key);
         if (!prev || Number(v.edge || 0) > Number(prev.edge || 0)) bestValueByMatch.set(key, v);
       }
@@ -182,56 +193,64 @@
       allRows = preds.map(p => {
         const match = String(p.match || "").trim();
         const val = bestValueByMatch.get(match);
-        const rawCode = val ? val.market : (p.safe_dc || "1X");
-        const code = ["1X", "X2", "12"].includes(String(rawCode).toUpperCase()) ? String(rawCode).toUpperCase() : "1X";
+        const code = String(val ? val.market : (p.recommended_market || p.safe_dc || "1X"));
         const kickoffRaw = p.kickoff || p.commence_time || (val && val.kickoff) || "";
-        const probPct = val && val.model_prob != null ? toPct(val.model_prob) : toPct(p.safe_prob);
+        const probPct = val && val.model_prob != null
+          ? toPct(val.model_prob)
+          : toPct(p.recommended_prob ?? p.safe_prob ?? p.lean_prob);
         const edgePct = val && val.edge != null ? toPct(val.edge) : null;
-        const odds = val && Number(val.odds) > 1 ? Number(val.odds) : null;
-        const stake = val && Number(val.stake_ngn) > 0 ? Number(val.stake_ngn) : Math.min(200, Math.round(bankroll * 0.02));
+        const odds = val && Number(val.odds) > 1
+          ? Number(val.odds)
+          : (Number(p.fair_odds) > 1 ? Number(p.fair_odds) : null);
         return {
           match,
           league: extractLeague(match),
           kickoff: formatKickoff(kickoffRaw),
           code,
-          label: DC_LABELS[code] || code,
+          label: MARKET_LABELS[code] || code,
           probPct,
           edgePct,
-          odds,
-          stake
+          odds
         };
       });
 
-      const ticket = data.suggested_acca || {};
-      const selections = Array.isArray(ticket.selections) ? ticket.selections : [];
-      const ticketStake = Number(ticket.suggested_stake_ngn ?? 200);
-      recommendedStake = ticketStake > 0 ? ticketStake : 200;
+      serverTicket = data.suggested_acca || null;
+      const selections = Array.isArray(serverTicket?.selections) ? serverTicket.selections : [];
+      recommendedLegs = selections.map(s => {
+        const found = allRows.find(r => r.match === s.match);
+        const code = String(s.market || found?.code || "1X");
+        return {
+          match: String(s.match || ""),
+          league: extractLeague(s.match || ""),
+          kickoff: formatKickoff(s.kickoff || found?.kickoff || ""),
+          code,
+          label: MARKET_LABELS[code] || code,
+          probPct: toPct(s.model_prob) ?? found?.probPct ?? null,
+          edgePct: found?.edgePct ?? null,
+          odds: Number(s.odds) > 1 ? Number(s.odds) : (found?.odds ?? null)
+        };
+      });
+
+      const recStake = Number(serverTicket?.suggested_stake_ngn ?? 200);
+      recommendedStake = recStake > 0 ? recStake : 200;
       document.getElementById("stakeInput").value = String(recommendedStake);
       document.getElementById("recStakeHint").textContent = `Rec: ₦${Math.round(recommendedStake).toLocaleString()}`;
 
-      const ticketOdds = Number(ticket.combined_odds ?? 0);
-      const ticketConfPct = toPct(ticket.est_win_prob);
-      const ticketWin = Number(ticket.potential_win_ngn ?? (ticketOdds > 1 ? ticketStake * ticketOdds : 0));
-
-      document.getElementById("ticketBody").innerHTML = selections.length
-        ? selections.map(x => `• <strong>${x.match}</strong> (${formatKickoff(x.kickoff)}) → ${x.market}${x.odds ? ` @ ${x.odds}` : ""}`).join("<br/>") +
-          `<div style="margin-top:8px;color:#eef3f8;">` +
-          `<strong>Total Confidence:</strong> ${ticketConfPct != null ? `${ticketConfPct.toFixed(1)}%` : "—"} · <strong>Total Odds:</strong> ${ticketOdds > 1 ? `${ticketOdds.toFixed(2)}x` : "Price pending"}<br/>` +
-          `<strong>Rec. Stake:</strong> ₦${Math.round(ticketStake).toLocaleString()} · <strong>Potential Win:</strong> <span class="win">${ticketWin > 0 ? `₦${Math.round(ticketWin).toLocaleString()}` : "Price pending"}</span>` +
-          `</div>`
-        : "No DC ticket generated yet.";
-
+      slip = [...recommendedLegs];
       renderFilters();
       renderMatches();
+      renderSlip();
     }
 
     function renderSlip() {
-      const card = document.getElementById("slipCard");
       const list = document.getElementById("slipList");
-      if (!slip.length) { card.style.display = "none"; return; }
-      card.style.display = "block";
+      if (!slip.length) {
+        list.innerHTML = `<div class="hint">Slip is empty. Tap <strong>Add</strong> on any match or <strong>Use AI Rec</strong>.</div>`;
+        updateSlipSummary();
+        return;
+      }
       list.innerHTML = slip.map(x =>
-        `<div class="slip-item"><div><strong>${x.match}</strong> — <strong>${x.code}</strong><div class="hint">${x.kickoff}</div></div><div>${x.odds ? `@ ${x.odds}` : "Price pending"}</div></div>`
+        `<div class="slip-item"><div><strong>${x.match}</strong> — <strong>${x.code}</strong><div class="hint">${x.kickoff}</div></div><div>${x.odds ? `@ ${x.odds}` : "Pending"}</div></div>`
       ).join("");
       updateSlipSummary();
     }
@@ -239,22 +258,31 @@
     function updateSlipSummary() {
       const summary = document.getElementById("slipSummary");
       const stake = Math.max(0, Number(document.getElementById("stakeInput").value || 0));
-      const priced = slip.filter(x => x.odds && x.odds > 1);
-      const confPct = slip.every(x => x.probPct != null)
+      const isExactRec =
+        serverTicket &&
+        slip.length === recommendedLegs.length &&
+        slip.every((x, i) => x.match === recommendedLegs[i].match && x.code === recommendedLegs[i].code);
+
+      const confPct = slip.length && slip.every(x => x.probPct != null)
         ? slip.reduce((p, x) => p * (x.probPct / 100), 1) * 100
         : null;
 
-      if (!priced.length) {
-        summary.innerHTML = `<div><strong>Total Confidence:</strong> ${confPct != null ? `${confPct.toFixed(1)}%` : "—"}</div><div class="hint">Price pending in daily_picks.json.</div>`;
-        return;
+      let totalOdds = 0;
+      if (isExactRec && Number(serverTicket.combined_odds) > 1) {
+        totalOdds = Number(serverTicket.combined_odds);
+      } else {
+        const priced = slip.filter(x => x.odds && x.odds > 1);
+        totalOdds = priced.length ? priced.reduce((p, x) => p * x.odds, 1) : 0;
       }
-      const totalOdds = priced.reduce((p, x) => p * x.odds, 1);
-      const potentialWin = stake * totalOdds;
-      const profit = potentialWin - stake;
+
+      const potentialWin = totalOdds > 1 ? stake * totalOdds : 0;
+      const profit = potentialWin > 0 ? potentialWin - stake : 0;
+
       summary.innerHTML =
         `<div><strong>Total Confidence:</strong> ${confPct != null ? `${confPct.toFixed(1)}%` : "—"}</div>` +
-        `<div><strong>Total Odds:</strong> ${totalOdds.toFixed(2)}x</div>` +
-        `<div><strong>Potential Win:</strong> <span class="win">₦${Math.round(potentialWin).toLocaleString()}</span> · <span class="hint">Est. Profit: ₦${Math.round(profit).toLocaleString()}</span></div>`;
+        `<div><strong>Total Odds:</strong> ${totalOdds > 1 ? `${totalOdds.toFixed(2)}x` : "Price pending"}</div>` +
+        `<div><strong>Total Potential Win:</strong> <span class="win">${potentialWin > 0 ? `₦${Math.round(potentialWin).toLocaleString()}` : "Price pending"}</span>` +
+        `${profit > 0 ? ` · <span class="hint">Est. Profit: ₦${Math.round(profit).toLocaleString()}</span>` : ""}</div>`;
     }
 
     async function loadJson() {
@@ -264,8 +292,19 @@
 
     document.getElementById("stakeInput").addEventListener("input", updateSlipSummary);
     document.getElementById("reloadBtn").addEventListener("click", loadJson);
-    document.getElementById("clearSlipBtn").addEventListener("click", () => { slip = []; renderSlip(); });
-    loadJson().catch(() => { document.getElementById("meta").textContent = "Could not load daily_picks.json"; });
+    document.getElementById("resetRecBtn").addEventListener("click", () => {
+      document.getElementById("stakeInput").value = String(recommendedStake);
+      slip = [...recommendedLegs];
+      renderSlip();
+    });
+    document.getElementById("clearSlipBtn").addEventListener("click", () => {
+      slip = [];
+      renderSlip();
+    });
+    loadJson().catch(() => {
+      document.getElementById("meta").textContent = "Could not load daily_picks.json";
+      document.getElementById("slipSummary").innerHTML = `<strong>Total Potential Win:</strong> —`;
+    });
   </script>
 </body>
 </html>
