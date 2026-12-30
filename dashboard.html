@@ -63,9 +63,11 @@
     const DC_LABELS = { "1X": "Home or Draw (1X)", "X2": "Draw or Away (X2)", "12": "Home or Away (12)" };
     let slip = [];
 
-    function parseDc(text = "") {
-      const m = text.match(/\b(1X|X2|12)\b\s*\(?([0-9.]+)%?\)?/i);
-      return m ? { code: m[1].toUpperCase(), prob: parseFloat(m[2]) } : { code: "1X", prob: null };
+    function toPct(val) {
+      if (val === null || val === undefined || val === "") return null;
+      const n = Number(val);
+      if (!Number.isFinite(n)) return null;
+      return n <= 1 ? n * 100 : n;
     }
 
     function formatKickoff(raw) {
@@ -84,8 +86,8 @@
     }
 
     function render(data) {
-      const bankroll = Number(data.bankroll || 10000);
-      const updated = (data.updated_at || data.generated_at || "").replace("T", " ").slice(0, 19);
+      const bankroll = Number(data.bankroll_ngn ?? data.bankroll ?? 10000);
+      const updated = String(data.generated_at ?? data.updated_at ?? "").replace("T", " ").slice(0, 19);
       document.getElementById("meta").textContent = `Bankroll ₦${bankroll.toLocaleString()} · Updated ${updated || "latest"}`;
 
       const preds = Array.isArray(data.predictions) ? data.predictions : [];
@@ -93,29 +95,32 @@
       const bestValueByMatch = new Map();
 
       for (const v of values) {
-        const key = (v.match || "").trim();
-        const mkt = (v.market || "").toUpperCase();
+        const key = String(v.match || "").trim();
+        const mkt = String(v.market || "").toUpperCase();
         if (!["1X", "X2", "12"].includes(mkt)) continue;
         const prev = bestValueByMatch.get(key);
         if (!prev || Number(v.edge || 0) > Number(prev.edge || 0)) bestValueByMatch.set(key, v);
       }
 
       const rows = preds.map(p => {
-        const match = (p.match || "").trim();
-        const parsed = parseDc(p.safe_dc || p.dc || "");
+        const match = String(p.match || "").trim();
         const val = bestValueByMatch.get(match);
-        const code = val ? String(val.market).toUpperCase() : parsed.code;
-        const kickoffRaw = p.kickoff || p.commence_time || p.start_time || p.time || (val && (val.kickoff || val.commence_time)) || "";
-        const prob = val && Number(val.prob) > 0 ? Number(val.prob) : parsed.prob;
+        const rawCode = val ? val.market : (p.safe_dc || "1X");
+        const code = ["1X", "X2", "12"].includes(String(rawCode).toUpperCase()) ? String(rawCode).toUpperCase() : "1X";
+        const kickoffRaw = p.kickoff || p.commence_time || (val && val.kickoff) || "";
+        const probPct = val && val.model_prob != null ? toPct(val.model_prob) : toPct(p.safe_prob);
+        const edgePct = val && val.edge != null ? toPct(val.edge) : null;
+        const odds = val && Number(val.odds) > 1 ? Number(val.odds) : null;
+        const stake = val && Number(val.stake_ngn) > 0 ? Number(val.stake_ngn) : Math.min(200, Math.round(bankroll * 0.02));
         return {
           match,
           kickoff: formatKickoff(kickoffRaw),
           code,
           label: DC_LABELS[code] || code,
-          prob,
-          edge: val ? Number(val.edge || 0) : null,
-          odds: val && Number(val.odds) > 1 ? Number(val.odds) : null,
-          stake: val && Number(val.stake) > 0 ? Number(val.stake) : Math.min(200, Math.round(bankroll * 0.02))
+          probPct,
+          edgePct,
+          odds,
+          stake
         };
       });
 
@@ -124,14 +129,14 @@
       rows.forEach(r => {
         const div = document.createElement("div");
         div.className = "row";
-        const pill = r.edge && r.edge > 0
-          ? `<span class="pill ev">+${r.edge.toFixed(1)}% EV${r.odds ? ` @ ${r.odds}` : ""}</span>`
+        const pill = r.edgePct && r.edgePct > 0
+          ? `<span class="pill ev">+${r.edgePct.toFixed(1)}% EV${r.odds ? ` @ ${r.odds}` : ""}</span>`
           : `<span class="pill">${r.odds ? `DC @ ${r.odds}` : "Price pending"}</span>`;
         div.innerHTML = `
           <div>
             <div class="match">${r.match}</div>
             <div class="ko">${r.kickoff}</div>
-            <div class="conf">Confidence: ${r.prob != null ? `${r.prob.toFixed(1)}%` : "—"}</div>
+            <div class="conf">Confidence: ${r.probPct != null ? `${r.probPct.toFixed(1)}%` : "—"}</div>
             <div class="hint"><strong>${r.label}</strong></div>
           </div>
           <div class="right">
@@ -147,25 +152,20 @@
         listEl.appendChild(div);
       });
 
-      const top = [...rows].filter(r => r.odds).sort((a, b) => (b.edge || 0) - (a.edge || 0)).slice(0, 3);
-      const ticket = data.suggested_accumulator || {};
-      const ticketLegs = Array.isArray(ticket.legs) && ticket.legs.length ? ticket.legs : top;
-      const ticketStake = Number(ticket.stake || (ticketLegs[0] && ticketLegs[0].stake) || Math.min(200, Math.round(bankroll * 0.02)));
-      const ticketOdds = Number(ticket.combined_odds || (ticketLegs.length ? ticketLegs.reduce((p, x) => p * (x.odds || 1), 1) : 0));
-      const ticketConf = ticket.total_confidence != null
-        ? `${Number(ticket.total_confidence).toFixed(1)}%`
-        : (ticketLegs.length && ticketLegs.every(x => x.prob != null)
-            ? `${(ticketLegs.reduce((p, x) => p * (x.prob / 100), 1) * 100).toFixed(1)}%`
-            : "—");
-      const ticketWin = Number(ticket.potential_win || (ticketOdds > 1 ? ticketStake * ticketOdds : 0));
+      const ticket = data.suggested_acca || {};
+      const selections = Array.isArray(ticket.selections) ? ticket.selections : [];
+      const ticketStake = Number(ticket.suggested_stake_ngn ?? 200);
+      const ticketOdds = Number(ticket.combined_odds ?? 0);
+      const ticketConfPct = toPct(ticket.est_win_prob);
+      const ticketWin = Number(ticket.potential_win_ngn ?? (ticketOdds > 1 ? ticketStake * ticketOdds : 0));
 
-      document.getElementById("ticketBody").innerHTML = ticketLegs.length
-        ? ticketLegs.map(x => `• <strong>${x.match}</strong> (${x.kickoff || formatKickoff(x.kickoff_iso)}) → ${x.code}${x.odds ? ` @ ${x.odds}` : ""}`).join("<br/>") +
+      document.getElementById("ticketBody").innerHTML = selections.length
+        ? selections.map(x => `• <strong>${x.match}</strong> (${formatKickoff(x.kickoff)}) → ${x.market}${x.odds ? ` @ ${x.odds}` : ""}`).join("<br/>") +
           `<div style="margin-top:8px;color:#eef3f8;">` +
-          `<strong>Total Confidence:</strong> ${ticketConf} · <strong>Total Odds:</strong> ${ticketOdds > 1 ? `${ticketOdds.toFixed(2)}x` : "Price pending"}<br/>` +
+          `<strong>Total Confidence:</strong> ${ticketConfPct != null ? `${ticketConfPct.toFixed(1)}%` : "—"} · <strong>Total Odds:</strong> ${ticketOdds > 1 ? `${ticketOdds.toFixed(2)}x` : "Price pending"}<br/>` +
           `<strong>Stake:</strong> ₦${Math.round(ticketStake).toLocaleString()} · <strong>Potential Win:</strong> <span class="win">${ticketWin > 0 ? `₦${Math.round(ticketWin).toLocaleString()}` : "Price pending"}</span>` +
           `</div>`
-        : "No priced DC ticket available yet.";
+        : "No DC ticket generated yet.";
     }
 
     function renderSlip() {
@@ -181,18 +181,18 @@
 
       const priced = slip.filter(x => x.odds && x.odds > 1);
       const stake = slip.reduce((max, x) => Math.max(max, Number(x.stake || 0)), 0) || 200;
-      const conf = slip.every(x => x.prob != null)
-        ? `${(slip.reduce((p, x) => p * (x.prob / 100), 1) * 100).toFixed(1)}%`
-        : "—";
+      const confPct = slip.every(x => x.probPct != null)
+        ? slip.reduce((p, x) => p * (x.probPct / 100), 1) * 100
+        : null;
 
       if (!priced.length) {
-        summary.innerHTML = `<div><strong>Total Confidence:</strong> ${conf}</div><div class="hint">Price pending in daily_picks.json.</div>`;
+        summary.innerHTML = `<div><strong>Total Confidence:</strong> ${confPct != null ? `${confPct.toFixed(1)}%` : "—"}</div><div class="hint">Price pending in daily_picks.json.</div>`;
         return;
       }
       const totalOdds = priced.reduce((p, x) => p * x.odds, 1);
       const potentialWin = stake * totalOdds;
       summary.innerHTML =
-        `<div><strong>Total Confidence:</strong> ${conf}</div>` +
+        `<div><strong>Total Confidence:</strong> ${confPct != null ? `${confPct.toFixed(1)}%` : "—"}</div>` +
         `<div><strong>Total Odds:</strong> ${totalOdds.toFixed(2)}x</div>` +
         `<div><strong>Stake:</strong> ₦${Math.round(stake).toLocaleString()} · <strong>Potential Win:</strong> <span class="win">₦${Math.round(potentialWin).toLocaleString()}</span></div>`;
     }
