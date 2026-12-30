@@ -321,25 +321,22 @@
         (anyAssumed ? `<div class="hint">Includes assumed model odds—edit any leg box to match SportyBet.</div>` : "");
     }
 
-    async function loadJson() {
+        async function loadJson() {
       const res = await fetch(`./daily_picks.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       render(await res.json());
     }
 
-    document.getElementById("stakeInput").addEventListener("input", updateSlipSummary);
-    document.getElementById("reloadBtn").addEventListener("click", loadJson);
-    document.getElementById("resetRecBtn").addEventListener("click", () => {
-      document.getElementById("stakeInput").value = String(recommendedStake);
-      slip = recommendedLegs.map(x => ({ ...x }));
-      renderSlip();
+    document.getElementById("reloadBtn").addEventListener("click", async () => {
+      const meta = document.getElementById("meta");
+      meta.textContent = "Reloading daily_picks.json...";
+      try {
+        await loadJson();
+      } catch (err) {
+        meta.textContent = `Reload failed: ${err.message || err}`;
+      }
     });
-    document.getElementById("clearSlipBtn").addEventListener("click", () => {
-      slip = [];
-      renderSlip();
-    });
-    loadJson().catch(() => {
-      document.getElementById("meta").textContent = "Could not load daily_picks.json";
-    });
+    
   </script>
 </body>
 </html>
