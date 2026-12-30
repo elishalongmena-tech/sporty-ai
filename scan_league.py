@@ -31,6 +31,13 @@ LEAGUES = {
 
 # Tuple format: (league_code, home_team, away_team, real_odds_map, kickoff_wat_iso)
 FIXTURES = [
+    ("E0", "Fulham", "Arsenal", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Crystal Palace", "Bournemouth", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Coventry", "Brentford", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Man United", "Sunderland", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Newcastle", "Nott'm Forest", {}, "2026-12-30T20:30:00+01:00"),
+    ("E0", "Aston Villa", "Liverpool", {}, "2026-12-30T21:15:00+01:00"),
+    ("E0", "Ipswich", "Chelsea", {}, "2026-12-30T21:15:00+01:00"),
     ("E0", "Leeds", "Everton", {}, "2027-01-01T21:00:00+01:00"),
     ("E0", "Brighton", "Man United", {}, "2027-01-02T13:30:00+01:00"),
     ("E0", "Sunderland", "Hull", {}, "2027-01-02T16:00:00+01:00"),
@@ -236,16 +243,20 @@ def main():
     predictions = []
     value_picks = []
     total_matches = 0
+    default_team = {"ha": 1.0, "hd": 1.0, "aa": 1.0, "ad": 1.0}
 
     for code, ht, at, odds_map, kickoff, match_label, d_key in normalized_fixtures:
-        m = models.get(code)
-        if not m or ht not in m["teams"] or at not in m["teams"]:
-            print(f"Skip {code} {ht} vs {at} (check CSV team name)")
-            continue
+        m = models.get(code) or {"ah": 1.35, "aa": 1.15, "teams": {}}
+        h_stats = m["teams"].get(ht)
+        a_stats = m["teams"].get(at)
+        if h_stats is None or a_stats is None:
+            print(f"Fallback strength for {code} {ht} vs {at} (missing in CSV)")
+            h_stats = h_stats or default_team
+            a_stats = a_stats or default_team
 
         total_matches += 1
-        hx = m["teams"][ht]["ha"] * m["teams"][at]["ad"] * m["ah"]
-        ax = m["teams"][at]["aa"] * m["teams"][ht]["hd"] * m["aa"]
+        hx = h_stats["ha"] * a_stats["ad"] * m["ah"]
+        ax = a_stats["aa"] * h_stats["hd"] * m["aa"]
         probs = probs_from_xg(hx, ax)
         main_mkt, dc_mkt, best_mkt = pick_suggestion(probs)
         best_prob = probs[best_mkt]
